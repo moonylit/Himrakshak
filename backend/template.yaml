@@ -1,0 +1,111 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Himrakshak - Hindi voice frost alerts for farmers (ap-south-1)
+
+# Ownership (ROADMAP section 2):
+#   - P2 (Ayaan) owns this file, the SHARED parts and the FARMS section.
+#   - P1 (Rohan) owns the ALERT ENGINE section.
+#   - Shared parts (Parameters, Globals, HttpApi, Outputs) change only after
+#     telling the other person.
+# The ALERT ENGINE section relies on these logical IDs: FarmsTable, HttpApi.
+
+Parameters:
+  AppOrigin:
+    Type: String
+    Default: ''
+    Description: >-
+      The Amplify app URL allowed by CORS, for example
+      https://main.d1234abcd.amplifyapp.com. Leave empty until Amplify is set up.
+      http://localhost:5173 is always allowed.
+
+Conditions:
+  HasAppOrigin: !Not [!Equals [!Ref AppOrigin, '']]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        FARMS_TABLE: !Ref FarmsTable
+
+Resources:
+  # ===== SHARED (P2; tell P1 before changing) =====
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins: !If
+          - HasAppOrigin
+          - [http://localhost:5173, !Ref AppOrigin]
+          - [http://localhost:5173]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [Content-Type]
+        MaxAge: 600
+
+  # ===== FARMS (P2) =====
+  FarmsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: farmId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: farmId
+          KeyType: HASH
+
+  CreateFarmFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: farms.create_farm.handler
+      Description: POST /farms - validate and save a farm
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt FarmsTable.Arn
+      Events:
+        CreateFarm:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /farms
+            Method: POST
+
+  ListFarmsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: farms.list_farms.handler
+      Description: GET /farms - all farms sorted by name
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Scan
+              Resource: !GetAtt FarmsTable.Arn
+      Events:
+        ListFarms:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /farms
+            Method: GET
+
+  # ===== ALERT ENGINE (P1) =====
+  # Rohan's resources go here (Alerts table, audio bucket, step Lambdas,
+  # state machine, schedule, alert API). Add ALERTS_TABLE per function.
+
+Outputs:
+  # ===== SHARED outputs (P2) =====
+  ApiUrl:
+    Description: Base URL for the frontend (VITE_API_URL) and the seed script
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  # ===== FARMS outputs (P2) =====
+  FarmsTableName:
+    Value: !Ref FarmsTable
+  # ===== ALERT ENGINE outputs (P1) =====
