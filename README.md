@@ -6,11 +6,27 @@ Every evening Himrakshak checks tonight's forecast for each farm. If frost is li
 
 Built for **WeMakeDevs × AWS Winter Hacks** by Ayaan and Rohan.
 
-> Screenshot and demo video: _added after the first deploy._
+> Screenshot and demo video: _added after the first deploy._ The demo script is in [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md).
 
 ## The problem
 
-One night of frost can destroy a standing crop of potato, mustard, peas or chickpea across north India. Warnings exist, but they rarely reach farmers in their own language, and almost never as something they can simply listen to. A few cheap steps in the evening (light irrigation, covering nurseries, smoke at the field edges) save most of the crop, if the farmer knows in time.
+A few nights of ground frost can undo a whole season. In January 2023 a cold spell hit north India's winter crops:
+
+- **Haryana:** in Mahendragarh district, the agriculture department's first survey found frost losses on 87,000 of the 95,000 hectares sown with mustard ([The Tribune, 20 Jan 2023](https://www.tribuneindia.com/news/haryana/frost-damages-90-mustard-in-mahendragarh-471990)).
+- **Rajasthan:** the state's joint director of agriculture (statistics) estimated that about 25% of the sown mustard was affected after a spell of rain, hail and ground frost ([Down To Earth, 30 Jan 2023](https://www.downtoearth.org.in/agriculture/rain-frost-damage-acres-of-mustard-crop-sown-this-rabi-season-87375)).
+- **Punjab:** a potato farmer in Jalandhar district said his late-variety crop had turned black, with 80% damage ([Down To Earth, 20 Jan 2023](https://www.downtoearth.org.in/climate-change/frost-causes-heavy-damage-to-potato-vegetable-crops-in-north-india-87256)).
+
+The standard frost advice is cheap: a light irrigation in the evening, covering nurseries and young plants, and smoke at the field edges. It only helps if the farmer knows in time, for their own field, in words they can simply listen to.
+
+**Himrakshak** checks each farm's forecast every evening and, when frost is likely, sends the farmer a short Hindi voice note with what to do tonight.
+
+## What you can do in the app
+
+- **See tonight's risk on a map:** every farm is a pin, red for severe frost, amber for risk and green for safe.
+- **Hear the alert:** tap **▶ सुनें** on a farm to play its Hindi voice note (Amazon Polly, voice Kajal). Without a voice note, the phone reads the Hindi lines aloud.
+- **Check the live forecast:** each farm shows tonight's lowest temperature from Open-Meteo, fetched in one small request and kept for 30 minutes to save data.
+- **Add a farm:** tap its spot on the map and fill in three fields.
+- **Run now:** start the whole pipeline on demand instead of waiting for 6 PM.
 
 ## How it works
 
@@ -69,7 +85,7 @@ sam build
 sam deploy            # samconfig.toml sets the stack name and region ap-south-1
 ```
 
-Copy the `ApiUrl` output (it ends in `/prod`), then add the 5 demo farms:
+Copy the `ApiUrl` output (it ends in `/prod`), then add the demo farms:
 
 ```bash
 python3 scripts/seed_farms.py --api-url https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod
@@ -108,7 +124,7 @@ cp .env.example .env.local   # leave VITE_API_URL empty for mock data
 npm run dev                  # http://localhost:5173
 ```
 
-With `VITE_API_URL` empty the app runs on `src/mock.json`, so it works before the backend is deployed. Without `VITE_LOCATION_KEY` it shows a basic preview map.
+With `VITE_API_URL` empty the app runs on `src/mock.json`, so it works before the backend is deployed; the live forecast line and the phone voice still work. Without `VITE_LOCATION_KEY` it shows a basic preview map.
 
 ### Tests
 
@@ -117,6 +133,7 @@ cd backend
 python3 -m pip install -r requirements-dev.txt
 python3 -m pytest
 sam validate --lint
+cd ../frontend && npm test
 ```
 
 ## API

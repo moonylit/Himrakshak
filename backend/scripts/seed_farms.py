@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed the 5 demo farms through the real API (POST /farms), so it also tests the API.
+"""Seed the demo farms through the real API (POST /farms), so it also tests the API.
 
 Usage:
     python scripts/seed_farms.py --api-url https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod
@@ -17,12 +17,15 @@ import urllib.error
 import urllib.request
 
 # Cold places across the north Indian plains and hills, with frost-sensitive crops.
+# Kullu sits in a high Himachal valley where December nights often fall near
+# freezing, so the live forecast is likely to show a real frost pin in a demo.
 DEMO_FARMS = [
     {"name": "Gurpreet Singh", "village": "Moga", "crop": "potato", "lat": 30.8165, "lon": 75.1717},       # Punjab
     {"name": "Ramesh Thakur", "village": "Mandi", "crop": "peas", "lat": 31.7084, "lon": 76.9320},         # Himachal Pradesh
     {"name": "Sunita Devi", "village": "Hisar", "crop": "chickpea", "lat": 29.1492, "lon": 75.7217},       # Haryana
     {"name": "Anil Tyagi", "village": "Meerut", "crop": "vegetables", "lat": 28.9845, "lon": 77.7064},     # west Uttar Pradesh
     {"name": "Mahendra Choudhary", "village": "Sikar", "crop": "mustard", "lat": 27.6094, "lon": 75.1399},  # Rajasthan
+    {"name": "Pushpa Thakur", "village": "Kullu", "crop": "wheat", "lat": 31.9579, "lon": 77.1095},         # Himachal Pradesh, high valley
 ]
 
 

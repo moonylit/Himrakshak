@@ -4,7 +4,8 @@
     { "farmId": "mock-mandi", "name": "Ramesh Thakur", "village": "Mandi", "crop": "peas", "lat": 31.7084, "lon": 76.932, "lastLevel": "risk", "lastMinTempC": 1.4, "lastAlertDate": "2026-12-17" },
     { "farmId": "mock-hisar", "name": "Sunita Devi", "village": "Hisar", "crop": "chickpea", "lat": 29.1492, "lon": 75.7217, "lastLevel": "safe", "lastMinTempC": 3.8, "lastAlertDate": "2026-12-17" },
     { "farmId": "mock-meerut", "name": "Anil Tyagi", "village": "Meerut", "crop": "vegetables", "lat": 28.9845, "lon": 77.7064, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null },
-    { "farmId": "mock-sikar", "name": "Mahendra Choudhary", "village": "Sikar", "crop": "mustard", "lat": 27.6094, "lon": 75.1399, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null }
+    { "farmId": "mock-sikar", "name": "Mahendra Choudhary", "village": "Sikar", "crop": "mustard", "lat": 27.6094, "lon": 75.1399, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null },
+    { "farmId": "mock-kullu", "name": "Pushpa Thakur", "village": "Kullu", "crop": "wheat", "lat": 31.9579, "lon": 77.1095, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null }
   ],
   "alerts": {
     "mock-moga": [

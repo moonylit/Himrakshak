@@ -1,10 +1,12 @@
 import { levelColour, levelLabel, sortByLevel } from '../farmRules.js'
+import ListenButton, { ListenText } from './ListenButton.jsx'
 
 /**
  * Farms sorted by level, severe first.
- * Props: farms, loading, error, onRetry, selectedId, onSelect(farmId)
+ * Props: farms, loading, error, onRetry, selectedId, onSelect(farmId),
+ *        liveLows ({ [farmId]: { minTempC, level } } from Open-Meteo, may be empty)
  */
-export default function FarmList({ farms, loading, error, onRetry, selectedId, onSelect }) {
+export default function FarmList({ farms, loading, error, onRetry, selectedId, onSelect, liveLows = {} }) {
   let body
   if (loading && !farms.length) {
     body = (
@@ -25,7 +27,7 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
     body = (
       <ul className="farm-list">
         {sortByLevel(farms).map((farm) => (
-          <li key={farm.farmId}>
+          <li key={farm.farmId} className="farm-item">
             <button
               type="button"
               className={`farm-row${farm.farmId === selectedId ? ' selected' : ''}`}
@@ -36,6 +38,11 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
               <span className="farm-main">
                 <strong>{farm.name}</strong>
                 <span className="muted">{farm.village} · {farm.crop}</span>
+                {liveLows[farm.farmId] && (
+                  <span className="live" title="Live forecast from Open-Meteo for 6 PM to 8 AM">
+                    आज रात <b style={{ color: levelColour(liveLows[farm.farmId].level) }}>{liveLows[farm.farmId].minTempC}°C</b> · लाइव
+                  </span>
+                )}
               </span>
               <span className="farm-level">
                 {farm.lastMinTempC !== null && farm.lastMinTempC !== undefined && (
@@ -44,6 +51,8 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
                 <span className="muted small">{levelLabel(farm.lastLevel)}</span>
               </span>
             </button>
+            {farm.lastLevel && <ListenButton farm={farm} />}
+            <ListenText farmId={farm.farmId} />
           </li>
         ))}
       </ul>
