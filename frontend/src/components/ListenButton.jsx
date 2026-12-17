@@ -25,7 +25,9 @@ export default function ListenButton({ farm }) {
       if (!latest) {
         await speak(farm.farmId, `${farm.name} जी के खेत के लिए अभी कोई चेतावनी नहीं है।`, t)
       } else if (latest.audioUrl) {
-        await playUrl(farm.farmId, latest.audioUrl, t)
+        // If the MP3 won't play (link expired, blocked), read the text instead.
+        const played = await playUrl(farm.farmId, latest.audioUrl, t)
+        if (!played) await speak(farm.farmId, narration(farm, latest), t)
       } else {
         await speak(farm.farmId, narration(farm, latest), t)
       }
@@ -59,7 +61,7 @@ export function ListenText({ farmId }) {
   if (player.farmId !== farmId || player.status !== 'novoice') return null
   return (
     <p className="listen-text" role="status" lang="hi">
-      इस फ़ोन में हिंदी आवाज़ नहीं है, चेतावनी यहाँ पढ़ें: {player.text}
+      यहाँ आवाज़ नहीं चल पाई, चेतावनी पढ़ें: {player.text}
     </p>
   )
 }

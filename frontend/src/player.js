@@ -48,7 +48,7 @@ export function markError(farmId, t) {
 }
 
 export function playUrl(farmId, url, t) {
-  if (t !== token) return Promise.resolve()
+  if (t !== token) return Promise.resolve(true)
   if (!audio) {
     audio = new Audio()
     audio.preload = 'none'
@@ -57,7 +57,11 @@ export function playUrl(farmId, url, t) {
   }
   audio.src = url
   set({ farmId, status: 'playing' })
-  return audio.play().catch(() => { if (t === token) set({ status: 'error' }) })
+  // Resolves true when the MP3 started, false when it could not play.
+  return audio.play().then(() => true, () => {
+    audio.removeAttribute('src') // so a late 'error' event doesn't undo the fallback
+    return false
+  })
 }
 
 export const canSpeak = () => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined'
@@ -100,8 +104,17 @@ export async function speak(farmId, text, t) {
   speechSynthesis.cancel()
   const parts = sentences(text)
   set({ farmId, status: 'playing', text: '' })
+  // Some browsers (and app windows) accept speak() but never start talking.
+  // If nothing has started after 2.5 s, show the text instead.
+  let started = false
+  setTimeout(() => {
+    if (started || t !== token) return
+    speechSynthesis.cancel()
+    set({ farmId, status: 'novoice', text })
+  }, 2500)
   parts.forEach((part, i) => {
     const u = new SpeechSynthesisUtterance(part)
+    u.onstart = () => { started = true }
     u.lang = 'hi-IN'
     if (hindi) u.voice = hindi
     u.rate = 0.9 // a little slower is easier to follow

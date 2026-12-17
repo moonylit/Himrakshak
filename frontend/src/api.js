@@ -77,11 +77,21 @@ export async function createFarm(farm) {
 
 let mockPolls = 0
 
+// Real Polly voice notes (Kajal, neural) for the demo farms, made once from
+// the same text the alert engine speaks (backend/src/alerts/voice.py), so mock
+// mode plays the real voice instead of the phone's own.
+const demoAudio = Object.fromEntries(
+  Object.entries(import.meta.glob('./demo-audio/*.mp3', { eager: true, query: '?url', import: 'default' }))
+    .map(([path, url]) => [path.split('/').pop().replace(/\.mp3$/, ''), url]),
+)
+
 /** GET /alerts?farmId=... -> latest alerts for a farm, newest first (max 7). */
 export async function getAlerts(farmId) {
   if (USE_MOCK) {
     await delay(200)
-    return clone(mock.alerts[farmId] || [])
+    return clone(mock.alerts[farmId] || []).map((alert, i) => (
+      i === 0 && demoAudio[farmId] ? { ...alert, audioUrl: demoAudio[farmId] } : alert
+    ))
   }
   return request(`/alerts?farmId=${encodeURIComponent(farmId)}`)
 }
