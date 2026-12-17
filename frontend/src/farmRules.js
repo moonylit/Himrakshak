@@ -22,6 +22,13 @@ export const LEVEL_LABELS = {
 }
 const LEVEL_ORDER = { severe: 0, risk: 1, safe: 2 }
 
+/** Section 4 thresholds, the same as the alert engine's forecast step. */
+export function levelForTemp(minTempC) {
+  if (minTempC <= 0) return 'severe'
+  if (minTempC <= 2) return 'risk'
+  return 'safe'
+}
+
 export const levelColour = (level) => LEVEL_COLOURS[level] || NO_DATA_COLOUR
 export const levelLabel = (level) => LEVEL_LABELS[level] || 'अभी जाँच नहीं / Not checked yet'
 

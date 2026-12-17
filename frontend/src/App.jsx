@@ -4,6 +4,7 @@ import FarmMap from './components/FarmMap.jsx'
 import FarmList from './components/FarmList.jsx'
 import FarmForm from './components/FarmForm.jsx'
 import { levelColour, levelLabel } from './farmRules.js'
+import { fetchTonightLows } from './liveForecast.js'
 
 // AlertCard and RunNowButton are P1's (Rohan's) components. They are picked up
 // automatically once they are in src/components, so this file builds with or
@@ -36,6 +37,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [draftPoint, setDraftPoint] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [liveLows, setLiveLows] = useState({})
 
   const loadFarms = useCallback(async () => {
     setLoading(true)
@@ -50,6 +52,18 @@ export default function App() {
   }, [])
 
   useEffect(() => { loadFarms() }, [loadFarms, refreshKey])
+
+  // Tonight's live low from Open-Meteo. Optional: on failure the list just
+  // shows the last alert, as before.
+  const coordsKey = farms.map((f) => `${f.farmId}:${f.lat},${f.lon}`).join('|')
+  useEffect(() => {
+    if (!farms.length) return undefined
+    let cancelled = false
+    fetchTonightLows(farms)
+      .then((lows) => { if (!cancelled) setLiveLows(lows) })
+      .catch(() => { if (!cancelled) setLiveLows({}) })
+    return () => { cancelled = true }
+  }, [coordsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedFarm = farms.find((f) => f.farmId === selectedId) || null
   const refresh = () => setRefreshKey((k) => k + 1)
@@ -93,6 +107,7 @@ export default function App() {
             onRetry={loadFarms}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            liveLows={liveLows}
           />
           {AlertCard
             ? <AlertCard farm={selectedFarm} refreshKey={refreshKey} />
