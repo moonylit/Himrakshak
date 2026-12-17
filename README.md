@@ -13,8 +13,8 @@ Built for **WeMakeDevs × AWS Winter Hacks** by Ayaan and Rohan.
 A few nights of ground frost can undo a whole season. In January 2023 a cold spell hit north India's winter crops:
 
 - **Haryana:** in Mahendragarh district, the agriculture department's first survey found frost losses on 87,000 of the 95,000 hectares sown with mustard ([The Tribune, 20 Jan 2023](https://www.tribuneindia.com/news/haryana/frost-damages-90-mustard-in-mahendragarh-471990)).
-- **Rajasthan:** the state's joint director of agriculture (statistics) estimated that about 25% of the sown mustard was affected by frost and rain ([Down To Earth, 30 Jan 2023](https://www.downtoearth.org.in/agriculture/rain-frost-damage-acres-of-mustard-crop-sown-this-rabi-season-87375)).
-- **Punjab:** late-sown potatoes suffered damage as high as 80% ([Down To Earth, 20 Jan 2023](https://www.downtoearth.org.in/climate-change/frost-causes-heavy-damage-to-potato-vegetable-crops-in-north-india-87256)).
+- **Rajasthan:** the state's joint director of agriculture (statistics) estimated that about 25% of the sown mustard was affected after a spell of rain, hail and ground frost ([Down To Earth, 30 Jan 2023](https://www.downtoearth.org.in/agriculture/rain-frost-damage-acres-of-mustard-crop-sown-this-rabi-season-87375)).
+- **Punjab:** a potato farmer in Jalandhar district said his late-variety crop had turned black, with 80% damage ([Down To Earth, 20 Jan 2023](https://www.downtoearth.org.in/climate-change/frost-causes-heavy-damage-to-potato-vegetable-crops-in-north-india-87256)).
 
 The standard frost advice is cheap: a light irrigation in the evening, covering nurseries and young plants, and smoke at the field edges. It only helps if the farmer knows in time, for their own field, in words they can simply listen to.
 

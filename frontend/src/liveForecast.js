@@ -68,7 +68,7 @@ function writeCache(key, data) {
 export async function fetchTonightLows(farms, now = new Date()) {
   const located = farms.filter((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon))
   if (!located.length) return {}
-  const key = located.map((f) => `${f.lat.toFixed(2)},${f.lon.toFixed(2)}`).join(';')
+  const key = located.map((f) => `${f.lat.toFixed(4)},${f.lon.toFixed(4)}`).join(';')
 
   let locations = readCache(key)
   if (!locations) {

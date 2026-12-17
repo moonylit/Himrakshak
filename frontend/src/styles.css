@@ -92,11 +92,12 @@ a { color: var(--brand); }
 .farm-main span { font-size: 0.82rem; text-transform: capitalize; }
 .farm-level { display: grid; justify-items: end; text-align: right; }
 
-.farm-item { display: flex; gap: 6px; align-items: stretch; }
-.farm-item .farm-row { flex: 1; min-width: 0; }
-.live { font-size: 0.78rem; color: var(--muted); }
+.farm-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.farm-item .farm-row { flex: 1 1 0; min-width: 0; }
+.farm-main .live { font-size: 0.78rem; color: var(--muted); }
 .btn.listen { flex: none; min-width: 76px; padding: 0 10px; font-size: 0.95rem; color: var(--brand); border-color: var(--brand); }
 .btn.listen.active { background: var(--brand); color: #fff; }
+.listen-text { flex-basis: 100%; margin: 0; padding: 8px 10px; border-radius: 8px; background: #eef4ff; font-size: 0.95rem; line-height: 1.5; }
 
 /* ---- form ---- */
 .farm-form { display: grid; gap: 10px; }

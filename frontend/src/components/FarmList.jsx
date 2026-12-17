@@ -1,5 +1,5 @@
 import { levelColour, levelLabel, sortByLevel } from '../farmRules.js'
-import ListenButton from './ListenButton.jsx'
+import ListenButton, { ListenText } from './ListenButton.jsx'
 
 /**
  * Farms sorted by level, severe first.
@@ -52,6 +52,7 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
               </span>
             </button>
             {farm.lastLevel && <ListenButton farm={farm} />}
+            <ListenText farmId={farm.farmId} />
           </li>
         ))}
       </ul>

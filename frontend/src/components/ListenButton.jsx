@@ -11,7 +11,7 @@ import { markError, markLoading, playUrl, speak, stop, usePlayer } from '../play
 export default function ListenButton({ farm }) {
   const player = usePlayer()
   const mine = player.farmId === farm.farmId
-  const busy = mine && (player.status === 'loading' || player.status === 'playing')
+  const busy = mine && ['loading', 'playing', 'novoice'].includes(player.status)
 
   const onClick = async (e) => {
     e.stopPropagation()
@@ -19,24 +19,25 @@ export default function ListenButton({ farm }) {
       stop()
       return
     }
-    markLoading(farm.farmId)
+    const t = markLoading(farm.farmId)
     try {
       const [latest] = await getAlerts(farm.farmId)
       if (!latest) {
-        speak(farm.farmId, `${farm.name} जी के खेत के लिए अभी कोई चेतावनी नहीं है।`)
+        await speak(farm.farmId, `${farm.name} जी के खेत के लिए अभी कोई चेतावनी नहीं है।`, t)
       } else if (latest.audioUrl) {
-        await playUrl(farm.farmId, latest.audioUrl)
+        await playUrl(farm.farmId, latest.audioUrl, t)
       } else {
-        speak(farm.farmId, narration(farm, latest))
+        await speak(farm.farmId, narration(farm, latest), t)
       }
     } catch {
-      markError(farm.farmId)
+      markError(farm.farmId, t)
     }
   }
 
   let label = '▶ सुनें'
   if (mine && player.status === 'loading') label = '… सुनें'
   if (mine && player.status === 'playing') label = '■ रोकें'
+  if (mine && player.status === 'novoice') label = '✕ बंद करें'
   if (mine && player.status === 'error') label = '⚠ फिर सुनें'
 
   return (
@@ -44,10 +45,21 @@ export default function ListenButton({ farm }) {
       type="button"
       className={`btn listen${busy ? ' active' : ''}`}
       onClick={onClick}
-      aria-label={busy ? `Stop the alert for ${farm.name}` : `Listen to the alert for ${farm.name} / सुनें`}
+      aria-label={busy ? `Stop or close the alert for ${farm.name}` : `Listen to the alert for ${farm.name} / सुनें`}
       aria-pressed={busy}
     >
       {label}
     </button>
+  )
+}
+
+/** The alert as text, shown when this phone has no Hindi voice to read it. */
+export function ListenText({ farmId }) {
+  const player = usePlayer()
+  if (player.farmId !== farmId || player.status !== 'novoice') return null
+  return (
+    <p className="listen-text" role="status" lang="hi">
+      इस फ़ोन में हिंदी आवाज़ नहीं है, चेतावनी यहाँ पढ़ें: {player.text}
+    </p>
   )
 }
