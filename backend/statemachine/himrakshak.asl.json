@@ -1,0 +1,179 @@
+{
+  "Comment": "Himrakshak nightly frost alert pipeline (Standard workflow).",
+  "QueryLanguage": "JSONata",
+  "StartAt": "LoadFarms",
+  "States": {
+    "LoadFarms": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${LoadFarmsFunctionArn}",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Next": "ProcessFarms"
+    },
+    "ProcessFarms": {
+      "Type": "Map",
+      "Comment": "One iteration per farm. Farm-level failures are caught inside, so the Map never fails.",
+      "Items": "{% $states.input.farms %}",
+      "MaxConcurrency": 5,
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "Forecast",
+        "States": {
+          "Forecast": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${ForecastFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "LogFailure",
+                "Output": "{% {'farmId': $states.input.farmId, 'error': $states.errorOutput} %}"
+              }
+            ],
+            "Next": "Advice"
+          },
+          "Advice": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${AdviceFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "LogFailure",
+                "Output": "{% {'farmId': $states.input.farmId, 'error': $states.errorOutput} %}"
+              }
+            ],
+            "Next": "Voice"
+          },
+          "Voice": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${VoiceFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "LogFailure",
+                "Output": "{% {'farmId': $states.input.farmId, 'error': $states.errorOutput} %}"
+              }
+            ],
+            "Next": "SaveAlert"
+          },
+          "SaveAlert": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${SaveAlertFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "LogFailure",
+                "Output": "{% {'farmId': $states.input.farmId, 'error': $states.errorOutput} %}"
+              }
+            ],
+            "End": true
+          },
+          "LogFailure": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${LogFailureFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "Output": "{% {'processed': $count($states.result[status = 'SAVED']), 'failed': $count($states.result[status = 'FAILED']), 'results': $states.result} %}",
+      "End": true
+    }
+  }
+}

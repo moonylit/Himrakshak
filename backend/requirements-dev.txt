@@ -1,0 +1,4 @@
+# Test-only dependencies (Lambda runtime already provides boto3)
+boto3
+pytest
+moto[dynamodb,s3,stepfunctions]

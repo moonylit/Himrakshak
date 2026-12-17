@@ -1,0 +1,357 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Himrakshak - Hindi voice frost alerts for farmers (ap-south-1)
+
+# =============================================================================
+# NOTE FOR P2 (Ayaan): this file did not exist on main when P1 was written, so
+# P1 added a MINIMAL STAND-IN for the shared parts (Globals, HttpApi, FarmsTable)
+# purely so the alert engine could be validated and built. Please REPLACE the
+# stand-in parts with your real skeleton when you merge. The P1 section only
+# relies on these logical IDs:
+#   - FarmsTable   (DynamoDB table, hash key farmId)
+#   - HttpApi      (AWS::Serverless::HttpApi, stage "prod")
+# If your IDs differ, rename the references in the ALERT ENGINE (P1) section.
+# =============================================================================
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures: [arm64]
+
+Resources:
+  # ===== FARMS (P2) =====
+  # STAND-IN: P2 owns this section. Replace with the real Farms table + farm API.
+  FarmsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: farmId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: farmId
+          KeyType: HASH
+
+  # STAND-IN: P2 owns the shared HTTP API (add the Amplify domain to CORS).
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - http://localhost:5173
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [Content-Type]
+
+  # ===== ALERT ENGINE (P1) =====
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: farmId
+          AttributeType: S
+        - AttributeName: date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: farmId
+          KeyType: HASH
+        - AttributeName: date
+          KeyType: RANGE
+
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub himrakshak-audio-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-audio-after-30-days
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  AudioBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AudioBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt AudioBucket.Arn
+              - !Sub ${AudioBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # --- pipeline step Lambdas ---
+  LoadFarmsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.load_farms.handler
+      Environment:
+        Variables:
+          FARMS_TABLE: !Ref FarmsTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:GetItem]
+              Resource: !GetAtt FarmsTable.Arn
+
+  ForecastFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.forecast.handler
+      Timeout: 15
+
+  AdviceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.advice.handler
+      Timeout: 30
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: apac.amazon.nova-lite-v1:0
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/apac.amazon.nova-lite-v1:0
+                # The APAC profile routes across Regions, so the model ARN
+                # must allow any Region (per ROADMAP P1.4).
+                - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0
+
+  VoiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.voice.handler
+      Timeout: 30
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*' # Polly does not support resource-level permissions for this action
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${AudioBucket.Arn}/audio/*
+
+  SaveAlertFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.save_alert.handler
+      Environment:
+        Variables:
+          FARMS_TABLE: !Ref FarmsTable
+          ALERTS_TABLE: !Ref AlertsTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt AlertsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt FarmsTable.Arn
+
+  LogFailureFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.log_failure.handler
+
+  # --- Step Functions (Standard) ---
+  StateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  AlertStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachine/himrakshak.asl.json
+      DefinitionSubstitutions:
+        LoadFarmsFunctionArn: !GetAtt LoadFarmsFunction.Arn
+        ForecastFunctionArn: !GetAtt ForecastFunction.Arn
+        AdviceFunctionArn: !GetAtt AdviceFunction.Arn
+        VoiceFunctionArn: !GetAtt VoiceFunction.Arn
+        SaveAlertFunctionArn: !GetAtt SaveAlertFunction.Arn
+        LogFailureFunctionArn: !GetAtt LogFailureFunction.Arn
+      Logging:
+        Level: ERROR
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref LoadFarmsFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ForecastFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AdviceFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref VoiceFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaveAlertFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref LogFailureFunction
+        - Statement:
+            # Required by Step Functions to deliver execution logs; these
+            # log-delivery actions do not support resource-level permissions.
+            - Effect: Allow
+              Action:
+                - logs:CreateLogDelivery
+                - logs:GetLogDelivery
+                - logs:UpdateLogDelivery
+                - logs:DeleteLogDelivery
+                - logs:ListLogDeliveries
+                - logs:PutResourcePolicy
+                - logs:DescribeResourcePolicies
+                - logs:DescribeLogGroups
+              Resource: '*'
+
+  # --- Daily 6 PM IST schedule (EventBridge Scheduler) ---
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: start-alert-state-machine
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !GetAtt AlertStateMachine.Arn
+
+  DailyAlertSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Run the Himrakshak frost alert pipeline every day at 6 PM IST
+      State: ENABLED
+      ScheduleExpression: cron(0 18 * * ? *)
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !GetAtt AlertStateMachine.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{}'
+        RetryPolicy:
+          MaximumRetryAttempts: 2
+
+  # --- Alert API ---
+  GetAlertsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.get_alerts.handler
+      Environment:
+        Variables:
+          ALERTS_TABLE: !Ref AlertsTable
+          AUDIO_BUCKET: !Ref AudioBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt AlertsTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${AudioBucket.Arn}/audio/*
+      Events:
+        GetAlerts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /alerts
+            Method: GET
+
+  RunNowFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.run_now.handler
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !GetAtt AlertStateMachine.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !GetAtt AlertStateMachine.Arn
+      Events:
+        RunNow:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /run
+            Method: POST
+
+  RunStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.run_status.handler
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !GetAtt AlertStateMachine.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: states:DescribeExecution
+              Resource: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${AlertStateMachine.Name}:*
+      Events:
+        RunStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /run/status
+            Method: GET
+
+Outputs:
+  # STAND-IN: P2 owns Outputs; merge these with the real ones.
+  ApiUrl:
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  # ===== ALERT ENGINE outputs (P1) =====
+  AlertStateMachineArn:
+    Value: !GetAtt AlertStateMachine.Arn
+  AudioBucketName:
+    Value: !Ref AudioBucket
+  AlertsTableName:
+    Value: !Ref AlertsTable
