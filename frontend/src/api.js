@@ -1,17 +1,22 @@
-// API layer. P2 (Ayaan) owns this file.
+// API layer. P2 (Ayaan) owns this file; P1 (Rohan) adds alert functions in the P1 section.
+// Contract: ROADMAP section 5. Components call only these functions.
 //
-// STAND-IN: api.js did not exist on main when P1 was written, so this holds
-// ONLY the P1 alert functions (getAlerts, runNow, getRunStatus). When merging,
-// keep P2's file and paste these three functions in (plus the mock branches).
-//
-// Mock mode: when VITE_API_URL is empty the app uses fake data, so the UI works
-// before the backend is deployed.
+// Mock mode: when VITE_API_URL is empty the app uses src/mock.json, so the UI
+// works before the backend is deployed.
 
-const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-const USE_MOCK = !BASE_URL
+import mock from './mock.json'
+import { validateFarm, round4 } from './farmRules.js'
+
+const BASE_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/$/, '')
+export const USE_MOCK = !BASE_URL
 
 async function request(path, options) {
-  const response = await fetch(`${BASE_URL}${path}`, options)
+  let response
+  try {
+    response = await fetch(`${BASE_URL}${path}`, options)
+  } catch {
+    throw new Error('Network error. Check your connection and try again.')
+  }
   let body = null
   try {
     body = await response.json()
@@ -24,25 +29,60 @@ async function request(path, options) {
   return body
 }
 
-// ---- P1: alert engine ------------------------------------------------------
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const clone = (value) => JSON.parse(JSON.stringify(value))
 
-const MOCK_ALERT = {
-  date: new Date().toISOString().slice(0, 10),
-  minTempC: -1,
-  level: 'severe',
-  textHi: [
-    'आज शाम खेत में हल्की सिंचाई ज़रूर करें।',
-    'नर्सरी और छोटे पौधों को रात से पहले ढक दें।',
-    'नियम में अनुमति हो, तो खेत की मेड़ पर सावधानी से धुआँ करें।',
-  ],
-  audioUrl: null,
-  source: 'fallback',
+// ---- P2: farms ---------------------------------------------------------------
+
+const mockFarms = clone(mock.farms)
+
+/** GET /farms -> [{ farmId, name, village, crop, lat, lon, lastLevel, lastMinTempC, lastAlertDate }] sorted by name. */
+export async function getFarms() {
+  if (USE_MOCK) {
+    await delay(300)
+    return clone(mockFarms).sort((a, b) => a.name.localeCompare(b.name))
+  }
+  return request('/farms')
 }
+
+/** POST /farms { name, village, crop, lat, lon } -> { farmId }. Throws with the API's error message on 400. */
+export async function createFarm(farm) {
+  if (USE_MOCK) {
+    await delay(300)
+    const problems = Object.values(validateFarm(farm))
+    if (problems.length) throw new Error(problems[0])
+    const farmId = `mock-${crypto.randomUUID()}`
+    mockFarms.push({
+      farmId,
+      name: farm.name.trim(),
+      village: farm.village.trim(),
+      crop: farm.crop.trim().toLowerCase(),
+      lat: round4(farm.lat),
+      lon: round4(farm.lon),
+      lastLevel: null,
+      lastMinTempC: null,
+      lastAlertDate: null,
+    })
+    return { farmId }
+  }
+  return request('/farms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(farm),
+  })
+}
+
+// ---- P1: alert engine ----------------------------------------------------------
+// Same signatures as P1's functions on p1-alert-engine; mock data comes from mock.json.
+
 let mockPolls = 0
 
 /** GET /alerts?farmId=... -> latest alerts for a farm, newest first (max 7). */
 export async function getAlerts(farmId) {
-  if (USE_MOCK) return [MOCK_ALERT]
+  if (USE_MOCK) {
+    await delay(200)
+    return clone(mock.alerts[farmId] || [])
+  }
   return request(`/alerts?farmId=${encodeURIComponent(farmId)}`)
 }
 

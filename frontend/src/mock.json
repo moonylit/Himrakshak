@@ -1,0 +1,49 @@
+{
+  "farms": [
+    { "farmId": "mock-moga", "name": "Gurpreet Singh", "village": "Moga", "crop": "potato", "lat": 30.8165, "lon": 75.1717, "lastLevel": "severe", "lastMinTempC": -1.2, "lastAlertDate": "2026-12-17" },
+    { "farmId": "mock-mandi", "name": "Ramesh Thakur", "village": "Mandi", "crop": "peas", "lat": 31.7084, "lon": 76.932, "lastLevel": "risk", "lastMinTempC": 1.4, "lastAlertDate": "2026-12-17" },
+    { "farmId": "mock-hisar", "name": "Sunita Devi", "village": "Hisar", "crop": "chickpea", "lat": 29.1492, "lon": 75.7217, "lastLevel": "safe", "lastMinTempC": 3.8, "lastAlertDate": "2026-12-17" },
+    { "farmId": "mock-meerut", "name": "Anil Tyagi", "village": "Meerut", "crop": "vegetables", "lat": 28.9845, "lon": 77.7064, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null },
+    { "farmId": "mock-sikar", "name": "Mahendra Choudhary", "village": "Sikar", "crop": "mustard", "lat": 27.6094, "lon": 75.1399, "lastLevel": null, "lastMinTempC": null, "lastAlertDate": null }
+  ],
+  "alerts": {
+    "mock-moga": [
+      {
+        "date": "2026-12-17",
+        "minTempC": -1.2,
+        "level": "severe",
+        "textHi": [
+          "आज शाम खेत में हल्की सिंचाई ज़रूर करें।",
+          "नर्सरी और छोटे पौधों को रात से पहले ढक दें।",
+          "पाले के समय दवा या खाद का छिड़काव न करें।"
+        ],
+        "audioUrl": null,
+        "source": "fallback"
+      }
+    ],
+    "mock-mandi": [
+      {
+        "date": "2026-12-17",
+        "minTempC": 1.4,
+        "level": "risk",
+        "textHi": [
+          "शाम को खेत में हल्की सिंचाई करें।",
+          "छोटे पौधों को पुआल या पॉलीथीन से ढकें।",
+          "रात में खेत की मेड़ पर सावधानी से धुआँ करें।"
+        ],
+        "audioUrl": null,
+        "source": "fallback"
+      }
+    ],
+    "mock-hisar": [
+      {
+        "date": "2026-12-17",
+        "minTempC": 3.8,
+        "level": "safe",
+        "textHi": ["आज रात पाले का खतरा नहीं है।"],
+        "audioUrl": null,
+        "source": "fallback"
+      }
+    ]
+  }
+}

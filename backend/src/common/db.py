@@ -1,12 +1,6 @@
-"""DynamoDB helpers: table names come from environment variables.
-
-STAND-IN: P2 (Ayaan) owns src/common. Keep P2's version when it lands, as long
-as FARMS_TABLE / ALERTS_TABLE are still read from the environment.
-"""
+"""DynamoDB helpers. Table names come from environment variables set in template.yaml."""
 import os
 from decimal import Decimal
-
-import boto3
 
 _resource = None
 
@@ -14,6 +8,8 @@ _resource = None
 def _ddb():
     global _resource
     if _resource is None:
+        import boto3  # imported lazily so unit tests can run without AWS
+
         _resource = boto3.resource("dynamodb")
     return _resource
 

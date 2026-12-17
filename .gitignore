@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== Himrakshak =====
+node_modules/
+.aws-sam/
+.env*
+!.env.example
+frontend/dist/
