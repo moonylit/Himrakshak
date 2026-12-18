@@ -84,6 +84,60 @@ def send_template(to, name, language, body_params):
     return _send(to, {"type": "template", "template": template})
 
 
+def send_location_request(to, body):
+    """A message with WhatsApp's own "Send location" button: one tap, nothing to type."""
+    return _send(to, {"type": "interactive", "interactive": {
+        "type": "location_request_message",
+        "body": {"text": body[:1024]},
+        "action": {"name": "send_location"},
+    }})
+
+
+def send_buttons(to, body, buttons, image_id=None):
+    """Up to 3 reply buttons, optionally under a picture. buttons: [(id, title), ...]."""
+    interactive = {
+        "type": "button",
+        "body": {"text": body[:1024]},
+        "action": {"buttons": [
+            {"type": "reply", "reply": {"id": bid[:256], "title": title[:20]}}
+            for bid, title in buttons[:3]
+        ]},
+    }
+    if image_id:
+        interactive["header"] = {"type": "image", "image": {"id": image_id}}
+    return _send(to, {"type": "interactive", "interactive": interactive})
+
+
+def send_list(to, body, button, sections):
+    """A list the farmer opens with one button.
+
+    sections: [(title, rows)], rows: [(id, title)] or [(id, title, description)].
+    WhatsApp allows 10 rows in all, titles of 24 characters and descriptions of 72.
+    """
+    left = 10
+    out = []
+    for title, rows in sections:
+        rows = rows[:left]
+        if not rows:
+            break
+        left -= len(rows)
+        items = []
+        for row in rows:
+            item = {"id": row[0][:200], "title": row[1][:24]}
+            if len(row) > 2 and row[2]:
+                item["description"] = row[2][:72]
+            items.append(item)
+        section = {"rows": items}
+        if title:
+            section["title"] = title[:24]
+        out.append(section)
+    return _send(to, {"type": "interactive", "interactive": {
+        "type": "list",
+        "body": {"text": body[:4096]},
+        "action": {"button": button[:20], "sections": out},
+    }})
+
+
 def mark_read(message_id):
     _post_json(f"{config.phone_number_id()}/messages",
                {"messaging_product": "whatsapp", "status": "read", "message_id": message_id})

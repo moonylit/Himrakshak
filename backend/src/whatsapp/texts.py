@@ -1,19 +1,30 @@
 """Hindi replies the farmer sees on WhatsApp. Short and simple on purpose."""
 
 
-def welcome(name):
+def welcome(name, button=True):
     hello = f"नमस्ते {name} जी! " if name else "नमस्ते! "
     return (hello + "मैं हिमरक्षक हूँ। पाला पड़ने से पहले मैं आपको हिंदी में आवाज़ से सलाह भेजूँगा।\n\n"
-            "शुरू करने के लिए अपने खेत की लोकेशन भेजिए:\n"
-            "📎 दबाएँ → Location → खेत की जगह चुनकर भेजें।")
+            + (LOCATION_BUTTON_HINT if button else "शुरू करने के लिए " + LOCATION_PAPERCLIP_HINT))
 
 
-ASK_LOCATION_AGAIN = "पहले अपने खेत की लोकेशन भेजिए: 📎 दबाएँ → Location → भेजें।"
+# Under a location request WhatsApp draws its own "Send location" button.
+LOCATION_BUTTON_HINT = "खेत पर खड़े होकर नीचे का बटन दबाइए, लोकेशन अपने-आप आ जाएगी।"
+# Text-only fallback, for phones that can't show the button.
+LOCATION_PAPERCLIP_HINT = "अपने खेत की लोकेशन भेजिए:\n📎 दबाएँ → Location → खेत की जगह चुनकर भेजें।"
+
+ASK_LOCATION_AGAIN = "पहले अपने खेत की लोकेशन भेजिए। नीचे का बटन दबाइए।"
+ASK_LOCATION_AGAIN_TEXT = "पहले अपने खेत की लोकेशन भेजिए: 📎 दबाएँ → Location → भेजें।"
 OUTSIDE_INDIA = "यह लोकेशन भारत के बाहर लगती है। कृपया अपने खेत की सही लोकेशन भेजिए।"
 
-ASK_CROP = ("लोकेशन मिल गई। अब माइक 🎤 दबाकर बोलिए कि आपकी फ़सल कौन-सी है और गाँव का नाम क्या है।\n"
-            "जैसे: \"मेरी फ़सल आलू है, गाँव मोगा\"।\n"
-            "चाहें तो फ़सल का नाम लिखकर भी भेज सकते हैं।")
+# Goes before the crop picture cards (pictures.py).
+ASK_CROP = "लोकेशन मिल गई। अब नीचे अपनी फ़सल की तस्वीर देखकर उसके नीचे का बटन दबाइए।"
+# Text-only fallback when the picture cards can't be sent.
+ASK_CROP_TEXT = ("माफ़ कीजिए, तस्वीरें नहीं भेज पाए।\n"
+                 "माइक 🎤 दबाकर बोलिए कि आपकी फ़सल कौन-सी है और गाँव का नाम क्या है।\n"
+                 "जैसे: \"मेरी फ़सल आलू है, गाँव मोगा\"।\n"
+                 "चाहें तो फ़सल का नाम लिखकर भी भेज सकते हैं।")
+
+ASK_OTHER_CROP = "अपनी फ़सल का नाम लिखकर भेजिए (किसी से लिखवा भी सकते हैं), या माइक 🎤 दबाकर बोलिए।"
 
 LISTENING = "आपकी आवाज़ मिल गई, सुन रहे हैं…"
 VOICE_FAILED = "माफ़ कीजिए, आवाज़ साफ़ नहीं सुनाई दी। एक बार फिर बोलिए, या फ़सल का नाम लिखकर भेजिए।"

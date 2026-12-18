@@ -26,6 +26,13 @@ CROP_WORDS = {
     "chilli": ["मिर्च", "मिर्ची", "mirch", "mirchi", "chilli", "chili"],
     "vegetables": ["सब्जी", "सब्ज़ी", "सब्जियां", "सब्ज़ियाँ", "सब्जियाँ", "sabzi", "sabji", "vegetable", "vegetables"],
     "apple": ["सेब", "seb", "apple", "apples"],
+    "spinach": ["पालक", "palak", "spinach"],
+    "rajma": ["राजमा", "rajma", "rajmah", "kidney bean", "kidneybean"],
+    "banana": ["केला", "केले", "kela", "kele", "banana", "bananas"],
+    "papaya": ["पपीता", "पपीते", "papita", "papaya"],
+    "mango": ["आम", "aam", "mango", "mangoes"],
+    "guava": ["अमरूद", "अमरुद", "amrood", "amrud", "guava"],
+    "citrus": ["किन्नू", "kinnow", "kinnu", "नींबू", "nimbu", "lemon", "संतरा", "santra", "orange", "citrus"],
 }
 
 CROP_HI = {
@@ -33,6 +40,8 @@ CROP_HI = {
     "tomato": "टमाटर", "onion": "प्याज़", "garlic": "लहसुन", "cauliflower": "फूलगोभी",
     "cabbage": "पत्तागोभी", "barley": "जौ", "lentil": "मसूर", "sugarcane": "गन्ना",
     "brinjal": "बैंगन", "chilli": "मिर्च", "vegetables": "सब्ज़ियाँ", "apple": "सेब",
+    "spinach": "पालक", "rajma": "राजमा", "banana": "केला", "papaya": "पपीता", "mango": "आम",
+    "guava": "अमरूद", "citrus": "किन्नू / नींबू",
 }
 
 VILLAGE_WORDS = {"गांव", "गाव", "ग्राम", "गाओं", "गांवा", "village", "gaon", "gaanv", "gaav", "gav", "gaaon"}

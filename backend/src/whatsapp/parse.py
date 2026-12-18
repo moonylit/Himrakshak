@@ -1,6 +1,8 @@
 """Turn a WhatsApp webhook payload into a flat list of incoming messages.
 
 Status updates (sent, delivered, read) carry no "messages" and are ignored.
+A tap on a reply button or list row comes back as type "interactive" with
+"choice" (the id we gave it) and "text" (its title).
 """
 
 
@@ -38,5 +40,11 @@ def incoming_messages(payload):
                                      "voice": bool(audio.get("voice"))}
                 elif item["type"] == "button":
                     item["text"] = (msg.get("button") or {}).get("text") or ""
+                elif item["type"] == "interactive":
+                    # A tap on one of our reply buttons or list rows.
+                    inter = msg.get("interactive") or {}
+                    choice = inter.get("button_reply") or inter.get("list_reply") or {}
+                    item["choice"] = str(choice.get("id") or "")
+                    item["text"] = str(choice.get("title") or "")
                 out.append(item)
     return out

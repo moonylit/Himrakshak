@@ -15,7 +15,8 @@ from moto import mock_aws
 
 from alerts import notify_whatsapp
 from common import db
-from whatsapp import config, crops, deliver, flow, graph, parse, signature, transcribed, users, webhook
+from whatsapp import (config, crops, deliver, flow, graph, parse, pictures, signature, transcribed, users,
+                      webhook)
 
 BUCKET = "himrakshak-audio-123456789012"
 PHONE = "919812345678"
@@ -30,6 +31,7 @@ class Recorder:
         self.sent = []
         self.uploads = []
         self.fail_upload_mime = set()
+        self.fail_interactive = set()
 
     def send_text(self, to, text):
         self.sent.append(("text", to, text))
@@ -38,6 +40,25 @@ class Recorder:
     def send_audio(self, to, media_id, voice=False):
         self.sent.append(("audio", to, media_id, voice))
         return "wamid.a"
+
+    def send_location_request(self, to, body):
+        if "location" in self.fail_interactive:
+            raise graph.GraphError("interactive refused")
+        self.sent.append(("location_request", to, body))
+        return "wamid.loc"
+
+    def send_buttons(self, to, body, buttons, image_id=None):
+        if "buttons" in self.fail_interactive:
+            raise graph.GraphError("interactive refused")
+        self.sent.append(("buttons", to, body, list(buttons), image_id))
+        return "wamid.btn"
+
+    def send_list(self, to, body, button, sections):
+        if "list" in self.fail_interactive:
+            raise graph.GraphError("interactive refused")
+        rows = [row[:2] for _, section_rows in sections for row in section_rows]
+        self.sent.append(("list", to, body, button, rows, [title for title, _ in sections]))
+        return "wamid.list"
 
     def send_template(self, to, name, language, params):
         self.sent.append(("template", to, name, language, list(params)))
@@ -53,7 +74,11 @@ class Recorder:
         return b"OggS-fake-voice", "audio/ogg"
 
     def texts(self):
-        return [s[2] for s in self.sent if s[0] == "text"]
+        """What the farmer reads: plain texts and the body of location requests."""
+        return [s[2] for s in self.sent if s[0] in ("text", "location_request")]
+
+    def kinds(self):
+        return [s[0] for s in self.sent]
 
 
 class FakePolly:
@@ -115,13 +140,15 @@ def wa(monkeypatch):
     monkeypatch.delenv("WHATSAPP_ALERT_TEMPLATE", raising=False)
     monkeypatch.setattr(config, "secret", lambda name: SECRETS.get(name, ""))
     rec = Recorder()
-    for name in ("send_text", "send_audio", "send_template", "upload_media", "download_media"):
+    for name in ("send_text", "send_audio", "send_template", "upload_media", "download_media",
+                 "send_location_request", "send_buttons", "send_list"):
         monkeypatch.setattr(graph, name, getattr(rec, name))
     polly, tr = FakePolly(), FakeTranscribe()
     monkeypatch.setattr(deliver, "_polly", polly)
     monkeypatch.setattr(flow, "_transcribe", tr)
     monkeypatch.setattr(transcribed, "_transcribe", tr)
     rec.polly, rec.transcribe = polly, tr
+    monkeypatch.setattr(pictures, "_media", {})
     return rec
 
 
@@ -132,6 +159,10 @@ def text_msg(body, mid, name="Ramesh"):
 def location_msg(mid, lat=31.9578, lon=77.1095, name="", address="Kullu, Himachal Pradesh"):
     return {"id": mid, "from": PHONE, "name": "Ramesh", "type": "location",
             "location": {"lat": lat, "lon": lon, "name": name, "address": address}}
+
+
+def tap_msg(mid, choice, title):
+    return {"id": mid, "from": PHONE, "name": "Ramesh", "type": "interactive", "choice": choice, "text": title}
 
 
 def voice_msg(mid):
@@ -500,3 +531,193 @@ def test_missing_secrets_turn_whatsapp_off_quietly(monkeypatch):
         assert config.secret("access-token") == ""
         assert not config.enabled()
         config.reset_cache()
+
+
+# --- one-tap location button ------------------------------------------------------------
+
+def test_welcome_comes_with_the_one_tap_location_button(aws, wa):
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    kind, to, body = wa.sent[-1]
+    assert kind == "location_request" and to == PHONE
+    assert "नमस्ते Ramesh जी" in body and "नीचे का बटन" in body
+    assert "📎" not in body  # nothing to read about menus when there is a button
+
+
+def test_asking_again_and_outside_india_also_use_the_button(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(text_msg("aloo", "m2"), now=NOW)
+    assert wa.sent[-1][0] == "location_request"
+    flow.handle(location_msg("m3", lat=51.5, lon=-0.12), now=NOW)
+    assert wa.sent[-1][0] == "location_request" and "भारत के बाहर" in wa.sent[-1][2]
+
+
+def test_location_button_falls_back_to_text_when_whatsapp_refuses_it(aws, wa):
+    wa.fail_interactive.add("location")
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert wa.kinds() == ["text"]
+    assert "📎 दबाएँ → Location" in wa.texts()[-1]
+
+
+def test_location_request_payload_matches_the_cloud_api(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.update(payload) or {"messages": [{"id": "x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    assert graph.send_location_request(PHONE, "खेत की लोकेशन") == "x"
+    assert sent["type"] == "interactive"
+    assert sent["interactive"] == {"type": "location_request_message", "body": {"text": "खेत की लोकेशन"},
+                                   "action": {"name": "send_location"}}
+
+
+# --- crop picture buttons ---------------------------------------------------------------
+
+def test_parse_reads_button_and_list_taps():
+    payload = {"entry": [{"changes": [{"field": "messages", "value": {"messages": [
+        {"from": PHONE, "id": "a", "type": "interactive",
+         "interactive": {"type": "button_reply", "button_reply": {"id": "crop:wheat", "title": "🌾 गेहूँ"}}},
+        {"from": PHONE, "id": "b", "type": "interactive",
+         "interactive": {"type": "list_reply", "list_reply": {"id": "crop:peas", "title": "मटर"}}},
+    ]}}]}]}
+    msgs = parse.incoming_messages(payload)
+    assert [(m["type"], m["choice"], m["text"]) for m in msgs] == [
+        ("interactive", "crop:wheat", "🌾 गेहूँ"), ("interactive", "crop:peas", "मटर")]
+
+
+def test_location_is_followed_by_a_picture_card_per_crop_and_a_list(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
+    cards = [s for s in wa.sent if s[0] == "buttons"]
+    assert [c[3][0][0] for c in cards] == ["crop:wheat", "crop:potato", "crop:mustard", "crop:chickpea",
+                                           "crop:peas", "crop:tomato", "crop:vegetables"]
+    assert all(c[4] for c in cards)  # every card has its picture
+    assert all(len(c[3]) == 1 and len(c[3][0][1]) <= 20 for c in cards)
+    assert [u[0] for u in wa.uploads] == ["image/jpeg"] * 7
+    other = [s for s in wa.sent if s[0] == "list"][0]
+    assert len(other[4]) <= 10 and all(len(title) <= 24 for _, title in other[4])
+    assert ("crop:lentil", "मसूर") in other[4]
+    assert [r[0] for r in other[4][-2:]] == ["crop:more", "crop:other"]
+    assert "तस्वीर" in wa.texts()[-1]
+
+
+def test_more_crops_row_opens_the_fruit_list_and_a_fruit_tap_saves_the_farm(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(tap_msg("m3", "crop:more", "फल और बाक़ी फ़सलें"), now=NOW) == "asked_more_crops"
+    fruit = [s for s in wa.sent if s[0] == "list"][-1]
+    assert [r[0] for r in fruit[4]] == ["crop:banana", "crop:papaya", "crop:mango", "crop:guava",
+                                        "crop:citrus", "crop:apple", "crop:rajma", "crop:spinach",
+                                        "crop:other"]
+    assert len(fruit[4]) <= 10 and all(len(t) <= 24 for _, t in fruit[4])
+    assert flow.handle(tap_msg("m4", "crop:papaya", "पपीता"), now=NOW) == "registered"
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "papaya"
+    assert "पपीता" in wa.texts()[-1]
+
+
+def test_more_crops_row_falls_back_to_asking_the_name(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    wa.fail_interactive.add("list")
+    assert flow.handle(tap_msg("m3", "crop:more", "फल"), now=NOW) == "asked_more_crops"
+    assert "लिखकर" in wa.texts()[-1]
+
+
+def test_at_least_fifteen_winter_crops_can_be_picked_by_tapping():
+    tappable = pictures.all_crops()
+    assert len(set(tappable)) == len(tappable) >= 15
+    assert all(c in crops.CROP_WORDS and c in crops.CROP_HI for c in tappable)
+    for fruit in ("banana", "papaya", "mango", "guava", "citrus", "apple"):
+        assert fruit in tappable
+
+
+def test_pictures_are_uploaded_once_and_reused(aws, wa):
+    pictures.send_crop_cards(PHONE)
+    pictures.send_crop_cards(PHONE)
+    assert len(wa.uploads) == 7
+
+
+def test_tapping_a_crop_picture_saves_the_farm(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(tap_msg("m3", "crop:mustard", "🌼 सरसों"), now=NOW) == "registered"
+    farm = aws[0].Table("Farms").scan()["Items"][0]
+    assert farm["crop"] == "mustard" and farm["village"] == "Kullu"
+    assert "फ़सल सरसों" in wa.texts()[-1]
+
+
+def test_tapping_a_list_row_after_sign_up_changes_the_crop(aws, wa):
+    sign_up(wa)
+    assert flow.handle(tap_msg("m4", "crop:chickpea", "चना"), now=NOW) == "registered"
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "chickpea"
+
+
+def test_a_crop_tap_before_the_location_asks_for_the_location(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(tap_msg("m2", "crop:wheat", "🌾 गेहूँ"), now=NOW) == "asked_location"
+    assert aws[0].Table("Farms").scan()["Items"] == []
+
+
+def test_unknown_choice_ids_are_not_trusted(aws, wa):
+    assert pictures.crop_from_choice("crop:wheat") == "wheat"
+    assert pictures.crop_from_choice("crop:<script>") is None
+    assert pictures.crop_from_choice("wheat") is None
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(tap_msg("m3", "crop:rice", "x"), now=NOW) == "crop_not_understood"
+
+
+def test_cards_go_without_pictures_when_upload_fails(aws, wa):
+    wa.fail_upload_mime.add("image/jpeg")
+    assert pictures.send_crop_cards(PHONE) == 8
+    assert all(s[4] is None for s in wa.sent if s[0] == "buttons")
+
+
+def test_text_question_when_no_card_can_be_sent(aws, wa):
+    wa.fail_interactive.update({"buttons", "list"})
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
+    assert "माइक 🎤" in wa.texts()[-1]
+    assert flow.handle(text_msg("gehun", "m3"), now=NOW) == "registered"
+
+
+def test_button_and_list_payloads_match_the_cloud_api(monkeypatch):
+    sent = []
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.append(payload) or {"messages": [{"id": "x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    graph.send_buttons(PHONE, "आलू", [("crop:potato", "🥔 आलू")], image_id="media-9")
+    graph.send_list(PHONE, "और फ़सलें", "दूसरी फ़सल",
+                    [("फ़सलें", [("crop:peas", "मटर")]), ("और", [("crop:more", "फल", "केला, आम")])])
+    buttons, lst = sent[0]["interactive"], sent[1]["interactive"]
+    assert buttons == {"type": "button", "body": {"text": "आलू"},
+                       "header": {"type": "image", "image": {"id": "media-9"}},
+                       "action": {"buttons": [{"type": "reply", "reply": {"id": "crop:potato", "title": "🥔 आलू"}}]}}
+    assert lst == {"type": "list", "body": {"text": "और फ़सलें"},
+                   "action": {"button": "दूसरी फ़सल",
+                              "sections": [{"title": "फ़सलें", "rows": [{"id": "crop:peas", "title": "मटर"}]},
+                                           {"title": "और", "rows": [{"id": "crop:more", "title": "फल",
+                                                                     "description": "केला, आम"}]}]}}
+
+
+def test_a_list_never_carries_more_than_ten_rows(monkeypatch):
+    sent = []
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.append(payload) or {"messages": [{"id": "x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    rows = [(f"crop:{i}", str(i)) for i in range(8)]
+    graph.send_list(PHONE, "b", "x", [("a", rows), ("b", rows)])
+    sections = sent[0]["interactive"]["action"]["sections"]
+    assert sum(len(s["rows"]) for s in sections) == 10
+
+
+def test_every_picture_card_has_a_picture_file_and_a_known_crop():
+    for crop, title, _ in pictures.CARDS:
+        assert crop in crops.CROP_WORDS and len(title) <= 20
+        assert (pictures.IMAGES / f"{crop}.jpg").read_bytes()[:3] == b"\xff\xd8\xff"  # JPEG
+    # WhatsApp's row limit: crops plus the "fruit and more" and "other" rows
+    assert sum(len(cs) for _, cs in pictures.MORE_LIST) + 2 <= 10
+    assert sum(len(cs) for _, cs in pictures.FRUIT_LIST) + 1 <= 10
+
+
+def test_other_crop_row_asks_for_the_name(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(tap_msg("m3", "crop:other", "कोई और फ़सल"), now=NOW) == "asked_other_crop"
+    assert flow.handle(text_msg("ganna", "m4"), now=NOW) == "registered"
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "sugarcane"
