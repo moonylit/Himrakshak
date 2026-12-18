@@ -1,69 +1,90 @@
-# Himrakshak – Hindi voice frost alerts for farmers
+# हिमरक्षक · Himrakshak
 
-## Problem
+**Hindi voice frost alerts for farmers, built on AWS.**
+WeMakeDevs × AWS Winter Hacks, December 2026 · Team: Ayaan and Rohan
 
-A single night of frost (*pala*) can destroy standing potato, mustard, pea and vegetable crops across North India. Forecasts exist, but warnings rarely reach farmers in time, in their own language, or in a form that works for people who prefer listening to reading. By the time frost is visible in the field, it is too late to act.
+- **Demo video:** **[TODO before submit: YouTube link]**
+- **Live app:** **[TODO before submit: Amplify URL, or delete this line if the app is shown running locally]**
+- **Code:** https://github.com/moonylit/hemrakshak
 
-## What Himrakshak does
+## The problem
 
-Every evening at 6 PM IST, Himrakshak checks tonight's minimum temperature for every registered farm and classifies the frost risk:
+Winter in north India brings ground frost (*pala*), and a few cold nights can wipe out a season of mustard, potato, peas and vegetables. In January 2023:
 
-| Tonight's minimum | Level | Voice note |
-|---|---|---|
-| 0 °C or below | severe | yes |
-| above 0 °C, up to 2 °C | risk | yes |
-| above 2 °C | safe | no |
+- In Haryana's Mahendragarh district, the agriculture department's first survey found frost losses on 87,000 of the 95,000 hectares sown with mustard ([The Tribune, 20 Jan 2023](https://www.tribuneindia.com/news/haryana/frost-damages-90-mustard-in-mahendragarh-471990)).
+- In Rajasthan, the state's agriculture department estimated about 25% of the sown mustard was affected after rain, hail and ground frost ([Down To Earth, 30 Jan 2023](https://www.downtoearth.org.in/agriculture/rain-frost-damage-acres-of-mustard-crop-sown-this-rabi-season-87375)).
+- In Punjab's Jalandhar district, a potato farmer reported 80% damage to his late crop ([Down To Earth, 20 Jan 2023](https://www.downtoearth.org.in/climate-change/frost-causes-heavy-damage-to-potato-vegetable-crops-in-north-india-87256)).
 
-For farms at risk, it writes three short Hindi tips for that farmer's crop and turns them into a Hindi voice note. The farmer's location appears on a map, coloured by risk level. Tapping a farm shows the temperature, the Hindi advice and a play button for the voice note. A **Run now** button runs the same pipeline on demand.
+The standard defence is cheap: a light irrigation in the evening, covering nurseries and young plants, and smoke at the field edge. It only works if the farmer knows **tonight**, for **their own field**, in words they can **just listen to**.
 
-## How it works
+## What we built
 
-1. **EventBridge Scheduler** starts the pipeline at 6 PM IST daily (or the **Run now** button calls the API).
-2. **Step Functions** loads the farms and processes them in parallel (up to 5 at a time). For each farm: forecast → advice → voice → save.
-3. **Forecast:** the hourly forecast from Open-Meteo is read for 6 PM today to 8 AM tomorrow (IST); the lowest value sets the risk level.
-4. **Advice:** Amazon Bedrock (Nova Lite) rewrites a fixed set of standard frost tips in simple Hindi for the farm's crop. The output is checked (exactly three lines, mostly Devanagari, each under 15 words). If Bedrock is unavailable or the check fails, a fixed set of Hindi tips is used instead, so an alert is always produced.
-5. **Voice:** Amazon Polly (neural voice *Kajal*, Hindi) reads a greeting, the village, the expected temperature and the three tips. The MP3 is stored in a private S3 bucket.
-6. **Save:** the alert is written to DynamoDB and the farm's latest status is updated. Running twice on the same day replaces that day's alert.
-7. If one farm fails (after two retries), the error is logged and the remaining farms still complete.
+Every evening at 6 PM IST, Himrakshak checks tonight's lowest temperature (6 PM to 8 AM IST) for every registered farm:
 
-The tips are limited to standard frost-protection practice: light irrigation in the evening, covering nurseries and young plants, smoke at field edges only where local rules allow, and avoiding spraying or fertiliser during frost. The model is told to rewrite these tips, not to invent new advice.
+| Tonight's minimum | Level | Map pin | Voice note |
+|---|---|---|---|
+| 0 °C or below | severe | red | yes |
+| above 0 °C, up to 2 °C | risk | amber | yes |
+| above 2 °C | safe | green | no |
+
+For a farm at risk, it writes three short Hindi steps for that farmer's crop and turns them into a Hindi voice note. In the web app:
+
+- **Map of tonight's risk:** every farm is a pin, red, amber or green.
+- **Listen in Hindi:** tap **▶ सुनें** to play the voice note. If there is no voice note, the phone reads the Hindi lines aloud, and if it has no Hindi voice the lines are shown on screen.
+- **Live forecast line:** each farm shows tonight's low from Open-Meteo, cached for 30 minutes to save mobile data.
+- **Add a farm in ten seconds:** tap the field on the map and fill in name, village and crop.
+- **Run now:** start the same pipeline on demand and watch the pins update.
 
 ## Where AWS fits
 
+```
+EventBridge Scheduler (6 PM IST) ─┐
+"Run now" → API Gateway → Lambda ─┴→ Step Functions (5 farms at a time)
+   for each farm: forecast (Lambda + Open-Meteo) → advice (Bedrock) → voice (Polly → S3) → save (DynamoDB)
+React app on Amplify Hosting → API Gateway + Lambda → DynamoDB and S3 presigned links; map on Amazon Location Service
+```
+
 | Service | Role |
 |---|---|
-| **AWS Lambda** | Python 3.12 functions for each pipeline step and each API endpoint |
-| **Amazon API Gateway** (HTTP API) | `GET /alerts`, `POST /run`, `GET /run/status` and the farm endpoints |
-| **AWS Step Functions** (Standard) | Orchestrates the per-farm pipeline with retries, error catching and bounded parallelism |
-| **Amazon EventBridge Scheduler** | Triggers the pipeline daily at 6 PM IST |
-| **Amazon Bedrock – Nova Lite** | Rewrites the frost tips in simple Hindi for the farm's crop |
-| **Amazon Polly** | Neural Hindi text-to-speech for the voice note |
-| **Amazon S3** | Private audio storage; playback through 1-hour presigned URLs; audio expires after 30 days |
+| **Amazon EventBridge Scheduler** | Starts the pipeline at 6 PM IST every day |
+| **AWS Step Functions** | Runs forecast → advice → voice → save for each farm, 5 in parallel, with retries and per-farm error catching |
+| **AWS Lambda** (Python 3.12) | Every pipeline step and every API endpoint |
+| **Amazon Bedrock** (Nova Lite, APAC profile) | Rewrites standard frost tips into 3 simple Hindi lines for the farmer's crop |
+| **Amazon Polly** (neural voice *Kajal*, hi-IN) | Speaks the greeting, village, temperature and tips as an MP3 |
+| **Amazon S3** | Private voice notes, shared through 1-hour presigned links, deleted after 30 days |
 | **Amazon DynamoDB** | `Farms` and `Alerts` tables, on-demand billing |
-| **AWS Amplify Hosting** | Hosts the React web app |
-| **Amazon Location Service** | Map of farms, coloured by frost risk |
+| **Amazon API Gateway** (HTTP API) | The JSON API the app calls |
+| **Amazon Location Service** | The farm map |
+| **AWS Amplify Hosting** | Hosts the React app and redeploys on every push |
+| **AWS SAM** | The whole backend as code |
 
-Everything runs in Asia Pacific (Mumbai), `ap-south-1`. Weather data comes from Open-Meteo.com (CC BY 4.0).
+Everything runs in Asia Pacific (Mumbai), `ap-south-1`.
+
+## Built to keep working
+
+- **Advice never goes missing:** Bedrock's output is checked (exactly 3 lines, mostly Devanagari, each under 15 words). If Bedrock fails or the check fails, fixed Hindi tips are used, and the app labels which one the farmer got.
+- **The model doesn't invent farming advice:** it only rewrites a fixed list of standard frost practices.
+- **One bad farm doesn't stop the rest:** each step retries twice, then the failure is logged and the other farms finish.
+- **Running twice is safe:** a second run on the same day replaces that day's alert.
+- **Cheap to run:** serverless and on-demand only, audio expires after 30 days, and the live forecast is one small cached request.
 
 ## AI tools used
 
-- **Amazon Bedrock – Nova Lite** (`apac.amazon.nova-lite-v1:0`): generates the Hindi recommendations at run time.
-- **Amazon Polly** (neural, *Kajal*, `hi-IN`): generates the Hindi voice notes at run time.
-- **Claude Code (Anthropic Claude)**: used as a coding assistant to help write and test the alert engine (Lambda functions, Step Functions definition, SAM template and the alert UI components).
-<!-- Team: add any other coding assistants either of you used before submitting. -->
+- **Amazon Bedrock, Nova Lite** (`apac.amazon.nova-lite-v1:0`): writes the Hindi advice when the app runs.
+- **Amazon Polly**, neural voice *Kajal*: makes the Hindi voice notes when the app runs.
+- **Claude (Anthropic), through Claude Code and the Claude app:** helped us plan the build and write much of the code, tests, docs and the architecture diagram. We reviewed and merged every change.
+<!-- TODO before submit: add any other AI tools either of us used, then delete this comment. -->
 
-## Current limitations
+## Limits and what's next
 
-- Forecasts are hourly model data for a single point, not field-level measurements; actual frost depends on local conditions.
-- Alerts are produced once a day, in the evening, and are viewed in the web app; they are not pushed to the farmer's phone.
-- Hindi only. The fixed advice is general frost guidance and is not tailored to growth stage or soil.
-- Village names typed in Latin letters are read by the Hindi voice as-is; only a few demo villages have a Devanagari spelling.
-- The app depends on Open-Meteo availability; if it is down, that farm's run fails (and is logged) rather than guessing.
+- The forecast is model data for one point, not a reading from the field, so real frost can differ.
+- Alerts are seen in the web app; they are not yet pushed to the farmer's phone.
+- Hindi only, and the advice isn't tuned to growth stage or soil yet.
 
-## Future improvements
+Next: WhatsApp and phone-call delivery, Punjabi and other languages, agronomist-reviewed advice by crop stage, and alerts for hail and heat.
 
-- Deliver alerts on WhatsApp and SMS, where farmers already are.
-- More languages (Punjabi, Haryanvi and others).
-- Crop- and growth-stage-specific advice, reviewed by agronomists.
-- Combine several forecast sources and local sensor readings for better accuracy.
-- Alerts for other weather risks such as heat, hail and heavy rain.
+---
+
+## Short version (for the submission form)
+
+Himrakshak sends north Indian farmers a Hindi voice alert on nights when frost is likely. Every evening at 6 PM IST, EventBridge Scheduler starts a Step Functions workflow that checks tonight's lowest temperature for each farm (Open-Meteo), has Amazon Bedrock (Nova Lite) rewrite standard frost advice into three simple Hindi steps for that crop, and turns them into a voice note with Amazon Polly's Hindi voice Kajal. Lambda, DynamoDB and S3 run the API and store the alerts, and the React app on Amplify shows every farm on an Amazon Location map in red, amber or green with a Hindi "listen" button. If Bedrock fails, fixed Hindi tips are used, so a farmer always gets an alert. AI tools used: Amazon Bedrock and Polly inside the app, and Claude (Anthropic) as a coding assistant.

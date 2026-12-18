@@ -1,21 +1,37 @@
-# Himrakshak demo video script (about 2 minutes)
+# Himrakshak demo video script (target 2:30, hard limit 3:00)
 
-**Before recording**
-- Run the pipeline once (Run now) so pins have colours. If tonight is warm everywhere, say so honestly in the video: green pins are a real result, and the Kullu farm in the high valley is the most likely to show frost.
-- Phone volume up. Record the phone screen (or Chrome's phone view at 360 px wide) plus the AWS console in a laptop browser.
-- Keep the Step Functions graph of a finished run open in a tab, and the S3 audio folder in another.
-- Every number said in the video is from a cited source (see the README) or from the app itself.
+The judges only see this video, and a feature that isn't in it doesn't count. So it has to show three things clearly: **what it does, who it is for, and where AWS fits**.
+
+## Before recording
+
+- [ ] Backend deployed, demo farms seeded, app open on Amplify (or locally with `VITE_API_URL` set to the live API).
+- [ ] Press **Run now** once, so pins have colours and there is a fresh Step Functions run to show.
+- [ ] If tonight is warm everywhere, keep it honest: green pins are a real result. Kullu (high valley) is the farm most likely to show frost. Do **not** edit data to fake a red pin.
+- [ ] Phone volume up. Record the phone screen, or Chrome's device view at 360 px wide, so it looks like a farmer's phone.
+- [ ] Open these AWS console tabs in Mumbai (`ap-south-1`): Step Functions (the finished run's graph view), EventBridge Scheduler (the 6 PM schedule), S3 (the voice notes folder), DynamoDB (`Alerts` items).
+- [ ] Close other tabs and hide bookmarks. Don't show account IDs, keys or email addresses on screen.
+
+## Script
 
 | Time | Screen | Voiceover |
 |---|---|---|
-| 0:00 to 0:15 | Title card: हिमरक्षक · Himrakshak. Then a still of a frost-hit field, or the README problem section. | "In January 2023, a few nights of frost hit north India. In one Haryana district, frost damaged mustard on 87,000 of 95,000 hectares. Himrakshak turns tonight's forecast into a Hindi voice note a farmer can just listen to." |
-| 0:15 to 0:30 | The app on a phone: map with coloured pins, the farm list with "आज रात … °C · लाइव". | "Himrakshak watches every farm's forecast. Each pin is tonight's risk: red is severe frost, amber is risk, green is safe. The live line is tonight's low from Open-Meteo." |
-| 0:30 to 0:50 | Tap the map, fill in a farm (name, village, crop), tap खेत जोड़ें. The new grey pin appears. | "Adding a farm takes ten seconds: tap the field on the map, add a name, village and crop." |
-| 0:50 to 1:05 | Tap **Run now**. Spinner, then Done. Pins change colour. | "Every evening at 6 PM the pipeline runs by itself. Run now starts it on demand." |
-| 1:05 to 1:25 | Tap **▶ सुनें** on a red or amber farm. Let 8 to 10 seconds of the Hindi voice note play. Show the alert card with the 3 Hindi lines. | (Let the voice play.) "The farmer gets three simple steps for tonight, in Hindi, as a voice note." |
-| 1:25 to 1:50 | Architecture diagram, then the Step Functions graph of the finished run, then the S3 audio files. | "Under the hood: EventBridge Scheduler starts Step Functions. For each farm, Lambda reads the forecast, Amazon Bedrock writes the Hindi advice, Amazon Polly speaks it, and S3 and DynamoDB keep it. The app runs on Amplify with an Amazon Location map." |
-| 1:50 to 2:00 | Back to the map with red pins. Team names. | "Next: WhatsApp and phone-call alerts, and more languages. Himrakshak: frost alerts a farmer can hear." |
+| 0:00 to 0:12 | Title card: **हिमरक्षक · Himrakshak**, "Frost alerts a farmer can hear". | "In January 2023, a few nights of ground frost hit north India. In one Haryana district, frost damaged mustard on 87,000 of 95,000 hectares." |
+| 0:12 to 0:25 | README problem section, then the app on the phone. | "The fix is cheap, a light irrigation in the evening and covering young plants, but only if the farmer knows tonight. Himrakshak tells them, in Hindi, as a voice note." |
+| 0:25 to 0:45 | Map with coloured pins, then the farm list with "आज रात … °C · लाइव". | "Every farm is a pin. Red is severe frost, amber is risk, green is safe. This line is tonight's low from the live forecast." |
+| 0:45 to 1:00 | Tap the map, fill in name, village and crop, tap खेत जोड़ें. The new pin appears. | "Adding a farm takes ten seconds: tap the field, add a name, village and crop." |
+| 1:00 to 1:15 | Tap **Run now**. Spinner, then done. Pins change colour. | "Every evening at 6 PM this runs by itself. Run now starts it on demand." |
+| 1:15 to 1:40 | Tap a red or amber farm, then **▶ सुनें**. Let 8 to 10 seconds of the Hindi voice play. Zoom on the three Hindi lines and the label "Written by Amazon Bedrock". | (Let the voice play.) "Three simple steps for tonight, for this farmer's crop, read out in Hindi." |
+| 1:40 to 2:15 | Architecture diagram (5 s). Then the console tabs, about 6 s each: EventBridge schedule at 6 PM IST → Step Functions graph with every step green → S3 voice notes → DynamoDB alert item. | "Here's the AWS side. EventBridge Scheduler starts a Step Functions workflow every evening. For each farm, Lambda reads the forecast, Amazon Bedrock writes the Hindi advice, Amazon Polly speaks it, and S3 and DynamoDB keep it. If Bedrock fails, fixed Hindi tips go out instead, so a farmer is never left without an alert. The app runs on Amplify with an Amazon Location map, all in the Mumbai region." |
+| 2:15 to 2:30 | Back to the map. Team names: Ayaan and Rohan. | "Next: WhatsApp and phone-call alerts and more languages. Himrakshak: frost alerts a farmer can hear." |
 
-**After recording**
-- Check the video is under 3:00 (the limit) and the audio is clear.
-- Upload to YouTube (unlisted is fine) and add the link to the README.
+## If something isn't working on recording day
+
+- **Bedrock still blocked on the account:** the card will say "Standard advice (fallback)". Show it as it is and say "Bedrock writes the advice; right now this account is using the built-in fallback." Don't claim Bedrock wrote it.
+- **No voice note on a farm:** the phone's own Hindi voice reads the lines. Say "this phone is reading the lines" rather than calling it Polly.
+- **Every pin is green:** say so. Then open an older alert or Kullu, if it has one, to show the voice note.
+
+## After recording
+
+- [ ] Length under 3:00 and the voice note audible.
+- [ ] Upload to YouTube as **public or unlisted**, then open the link in a signed-out (incognito) window to check it plays.
+- [ ] Put the link in the README table and in docs/WRITEUP.md, and remove every `TODO before submit` line.
