@@ -84,6 +84,15 @@ def send_template(to, name, language, body_params):
     return _send(to, {"type": "template", "template": template})
 
 
+def send_location_request(to, body):
+    """A message with WhatsApp's own "Send location" button: one tap, nothing to type."""
+    return _send(to, {"type": "interactive", "interactive": {
+        "type": "location_request_message",
+        "body": {"text": body[:1024]},
+        "action": {"name": "send_location"},
+    }})
+
+
 def mark_read(message_id):
     _post_json(f"{config.phone_number_id()}/messages",
                {"messaging_product": "whatsapp", "status": "read", "message_id": message_id})

@@ -1,6 +1,6 @@
 """The farmer's WhatsApp conversation.
 
-1. Any first message      -> welcome, ask for the farm's location pin
+1. Any first message      -> welcome, with WhatsApp's one-tap "Send location" button
 2. Location pin           -> saved, ask for the crop (and village) by voice note
 3. Voice note             -> Amazon Transcribe (hi-IN) job; transcribed.py finishes it
    (or a typed crop name) -> farm saved in Farms; the evening run now covers it
@@ -59,6 +59,15 @@ def reply(wa_id, text):
         logger.warning("reply to farmer failed: %s", exc)
 
 
+def ask_location(wa_id, body, fallback_text):
+    """Ask for the farm's location with WhatsApp's one-tap button; plain text if that fails."""
+    try:
+        graph.send_location_request(wa_id, body)
+    except graph.GraphError as exc:
+        logger.warning("location button failed (%s); asking in text", exc)
+        reply(wa_id, fallback_text)
+
+
 # --- entry point ---------------------------------------------------------------
 
 def handle(msg, now=None):
@@ -85,8 +94,11 @@ def handle(msg, now=None):
     if kind == "location":
         return handle_location(user, msg["location"])
     if step == "awaiting_location":
-        reply(wa_id, texts.ASK_LOCATION_AGAIN if user.get("welcomed")
-              else texts.welcome(user.get("name", "")))
+        if user.get("welcomed"):
+            ask_location(wa_id, texts.ASK_LOCATION_AGAIN, texts.ASK_LOCATION_AGAIN_TEXT)
+        else:
+            name = user.get("name", "")
+            ask_location(wa_id, texts.welcome(name), texts.welcome(name, button=False))
         users.update(wa_id, welcomed=True)
         return "asked_location"
     if kind == "audio":
@@ -114,10 +126,10 @@ def handle_location(user, location):
     try:
         lat, lon = float(location.get("lat")), float(location.get("lon"))
     except (TypeError, ValueError):
-        reply(wa_id, texts.ASK_LOCATION_AGAIN)
+        ask_location(wa_id, texts.ASK_LOCATION_AGAIN, texts.ASK_LOCATION_AGAIN_TEXT)
         return "bad_location"
     if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
-        reply(wa_id, texts.OUTSIDE_INDIA)
+        ask_location(wa_id, texts.OUTSIDE_INDIA, texts.OUTSIDE_INDIA)
         return "outside_india"
 
     lat_d, lon_d = Decimal(str(round(lat, 4))), Decimal(str(round(lon, 4)))
@@ -178,7 +190,7 @@ def complete(wa_id, said, typed=False):
         return "crop_not_understood"
     if user.get("lat") is None or user.get("lon") is None:
         users.update(wa_id, step="awaiting_location")
-        reply(wa_id, texts.ASK_LOCATION_AGAIN)
+        ask_location(wa_id, texts.ASK_LOCATION_AGAIN, texts.ASK_LOCATION_AGAIN_TEXT)
         return "asked_location"
 
     village = crops.display_village(crops.find_village(said) or user.get("village")

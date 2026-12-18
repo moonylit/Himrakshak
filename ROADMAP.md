@@ -376,7 +376,7 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 ## 9. WhatsApp farmer flow (added Dec 18)
 
 ### 9.1 How it works
-1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then shares a **location pin** for the farm.
+1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then taps WhatsApp's **Send location** button to share the farm's location pin.
 2. **Crop:** the farmer says the crop (and village) in a **Hindi voice note**, for example "मेरी फ़सल आलू है, गाँव मोगा". **Amazon Transcribe** (`hi-IN`) turns it into text, and the farm is saved to the `Farms` table. Typing the crop also works.
 3. **Every evening:** the existing 6 PM Step Functions run checks every farm, WhatsApp ones included.
 4. **Alert:** for red and amber farms, a new **Notify** step sends the 3 Hindi tips as text plus **Kajal's voice note** (Polly) on WhatsApp.

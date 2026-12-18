@@ -30,6 +30,7 @@ class Recorder:
         self.sent = []
         self.uploads = []
         self.fail_upload_mime = set()
+        self.fail_interactive = set()
 
     def send_text(self, to, text):
         self.sent.append(("text", to, text))
@@ -38,6 +39,12 @@ class Recorder:
     def send_audio(self, to, media_id, voice=False):
         self.sent.append(("audio", to, media_id, voice))
         return "wamid.a"
+
+    def send_location_request(self, to, body):
+        if "location" in self.fail_interactive:
+            raise graph.GraphError("interactive refused")
+        self.sent.append(("location_request", to, body))
+        return "wamid.loc"
 
     def send_template(self, to, name, language, params):
         self.sent.append(("template", to, name, language, list(params)))
@@ -53,7 +60,11 @@ class Recorder:
         return b"OggS-fake-voice", "audio/ogg"
 
     def texts(self):
-        return [s[2] for s in self.sent if s[0] == "text"]
+        """What the farmer reads: plain texts and the body of location requests."""
+        return [s[2] for s in self.sent if s[0] in ("text", "location_request")]
+
+    def kinds(self):
+        return [s[0] for s in self.sent]
 
 
 class FakePolly:
@@ -115,7 +126,8 @@ def wa(monkeypatch):
     monkeypatch.delenv("WHATSAPP_ALERT_TEMPLATE", raising=False)
     monkeypatch.setattr(config, "secret", lambda name: SECRETS.get(name, ""))
     rec = Recorder()
-    for name in ("send_text", "send_audio", "send_template", "upload_media", "download_media"):
+    for name in ("send_text", "send_audio", "send_template", "upload_media", "download_media",
+                 "send_location_request"):
         monkeypatch.setattr(graph, name, getattr(rec, name))
     polly, tr = FakePolly(), FakeTranscribe()
     monkeypatch.setattr(deliver, "_polly", polly)
@@ -500,3 +512,38 @@ def test_missing_secrets_turn_whatsapp_off_quietly(monkeypatch):
         assert config.secret("access-token") == ""
         assert not config.enabled()
         config.reset_cache()
+
+
+# --- one-tap location button ------------------------------------------------------------
+
+def test_welcome_comes_with_the_one_tap_location_button(aws, wa):
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    kind, to, body = wa.sent[-1]
+    assert kind == "location_request" and to == PHONE
+    assert "नमस्ते Ramesh जी" in body and "नीचे का बटन" in body
+    assert "📎" not in body  # nothing to read about menus when there is a button
+
+
+def test_asking_again_and_outside_india_also_use_the_button(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(text_msg("aloo", "m2"), now=NOW)
+    assert wa.sent[-1][0] == "location_request"
+    flow.handle(location_msg("m3", lat=51.5, lon=-0.12), now=NOW)
+    assert wa.sent[-1][0] == "location_request" and "भारत के बाहर" in wa.sent[-1][2]
+
+
+def test_location_button_falls_back_to_text_when_whatsapp_refuses_it(aws, wa):
+    wa.fail_interactive.add("location")
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert wa.kinds() == ["text"]
+    assert "📎 दबाएँ → Location" in wa.texts()[-1]
+
+
+def test_location_request_payload_matches_the_cloud_api(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.update(payload) or {"messages": [{"id": "x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    assert graph.send_location_request(PHONE, "खेत की लोकेशन") == "x"
+    assert sent["type"] == "interactive"
+    assert sent["interactive"] == {"type": "location_request_message", "body": {"text": "खेत की लोकेशन"},
+                                   "action": {"name": "send_location"}}

@@ -1,14 +1,19 @@
 """Hindi replies the farmer sees on WhatsApp. Short and simple on purpose."""
 
 
-def welcome(name):
+def welcome(name, button=True):
     hello = f"नमस्ते {name} जी! " if name else "नमस्ते! "
     return (hello + "मैं हिमरक्षक हूँ। पाला पड़ने से पहले मैं आपको हिंदी में आवाज़ से सलाह भेजूँगा।\n\n"
-            "शुरू करने के लिए अपने खेत की लोकेशन भेजिए:\n"
-            "📎 दबाएँ → Location → खेत की जगह चुनकर भेजें।")
+            + (LOCATION_BUTTON_HINT if button else "शुरू करने के लिए " + LOCATION_PAPERCLIP_HINT))
 
 
-ASK_LOCATION_AGAIN = "पहले अपने खेत की लोकेशन भेजिए: 📎 दबाएँ → Location → भेजें।"
+# Under a location request WhatsApp draws its own "Send location" button.
+LOCATION_BUTTON_HINT = "खेत पर खड़े होकर नीचे का बटन दबाइए, लोकेशन अपने-आप आ जाएगी।"
+# Text-only fallback, for phones that can't show the button.
+LOCATION_PAPERCLIP_HINT = "अपने खेत की लोकेशन भेजिए:\n📎 दबाएँ → Location → खेत की जगह चुनकर भेजें।"
+
+ASK_LOCATION_AGAIN = "पहले अपने खेत की लोकेशन भेजिए। नीचे का बटन दबाइए।"
+ASK_LOCATION_AGAIN_TEXT = "पहले अपने खेत की लोकेशन भेजिए: 📎 दबाएँ → Location → भेजें।"
 OUTSIDE_INDIA = "यह लोकेशन भारत के बाहर लगती है। कृपया अपने खेत की सही लोकेशन भेजिए।"
 
 ASK_CROP = ("लोकेशन मिल गई। अब माइक 🎤 दबाकर बोलिए कि आपकी फ़सल कौन-सी है और गाँव का नाम क्या है।\n"

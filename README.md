@@ -40,7 +40,7 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 
 A farmer without the app can sign up and get alerts on WhatsApp (Meta's WhatsApp Cloud API, called from Lambda):
 
-1. They message the Himrakshak number and share a **location pin** for the farm.
+1. They message the Himrakshak number and get WhatsApp's own **Send location** button: one tap from the field shares the farm's location, with nothing to read or type. (If a phone can't show the button, the bot explains the 📎 → Location steps instead.)
 2. They **say the crop and village in a voice note**, in Hindi (or type the crop). Amazon Transcribe (`hi-IN`) turns the voice note into text, and the reply repeats back what it heard. The recording and transcript are deleted as soon as the farm is saved.
 3. The farm joins the same `Farms` table and the same 6 PM run, and shows on the map like any other.
 4. On a red or amber night, the farmer gets the Hindi tips as a message plus a **WhatsApp voice note** in Kajal's voice (Polly, OGG/Opus). If that voice note can't be made, the saved MP3 is sent; if neither works, the text still goes.
