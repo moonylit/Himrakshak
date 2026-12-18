@@ -15,4 +15,5 @@ os.environ.update({
     "ALERTS_TABLE": "Alerts",
     "AUDIO_BUCKET": "himrakshak-audio-123456789012",
     "STATE_MACHINE_ARN": "arn:aws:states:ap-south-1:123456789012:stateMachine:himrakshak",
+    "WHATSAPP_USERS_TABLE": "WhatsAppUsers",
 })

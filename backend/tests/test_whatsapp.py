@@ -1,0 +1,502 @@
+"""WhatsApp farmer flow: webhook, sign-up conversation, voice transcription and alert delivery.
+
+Meta's Graph API is replaced by a recorder, Polly and Transcribe by fakes, and
+DynamoDB/S3/SSM by moto. Nothing here talks to Meta or AWS.
+"""
+import base64
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+
+import boto3
+import pytest
+from moto import mock_aws
+
+from alerts import notify_whatsapp
+from common import db
+from whatsapp import config, crops, deliver, flow, graph, parse, signature, transcribed, users, webhook
+
+BUCKET = "himrakshak-audio-123456789012"
+PHONE = "919812345678"
+NOW = 1_797_000_000  # a fixed epoch second
+SECRETS = {"access-token": "test-token", "app-secret": "test-app-secret", "verify-token": "test-verify"}
+
+
+class Recorder:
+    """Stands in for whatsapp.graph: records what would have been sent."""
+
+    def __init__(self):
+        self.sent = []
+        self.uploads = []
+        self.fail_upload_mime = set()
+
+    def send_text(self, to, text):
+        self.sent.append(("text", to, text))
+        return "wamid.t"
+
+    def send_audio(self, to, media_id, voice=False):
+        self.sent.append(("audio", to, media_id, voice))
+        return "wamid.a"
+
+    def send_template(self, to, name, language, params):
+        self.sent.append(("template", to, name, language, list(params)))
+        return "wamid.tpl"
+
+    def upload_media(self, data, mime, filename):
+        if mime in self.fail_upload_mime:
+            raise graph.GraphError("upload refused")
+        self.uploads.append((mime, filename, data))
+        return f"media-{len(self.uploads)}"
+
+    def download_media(self, media_id):
+        return b"OggS-fake-voice", "audio/ogg"
+
+    def texts(self):
+        return [s[2] for s in self.sent if s[0] == "text"]
+
+
+class FakePolly:
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, []
+
+    def synthesize_speech(self, **kw):
+        self.calls.append(kw)
+        if self.fail:
+            raise RuntimeError("polly down")
+
+        class Body:
+            def read(self):
+                return b"OggS-kajal"
+        return {"AudioStream": Body()}
+
+
+class FakeTranscribe:
+    def __init__(self):
+        self.started, self.deleted = [], []
+
+    def start_transcription_job(self, **kw):
+        self.started.append(kw)
+        return {}
+
+    def delete_transcription_job(self, **kw):
+        self.deleted.append(kw["TranscriptionJobName"])
+        return {}
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    with mock_aws():
+        ddb = boto3.resource("dynamodb", region_name="ap-south-1")
+        db._resource = ddb
+        ddb.create_table(TableName="Farms", BillingMode="PAY_PER_REQUEST",
+                         AttributeDefinitions=[{"AttributeName": "farmId", "AttributeType": "S"}],
+                         KeySchema=[{"AttributeName": "farmId", "KeyType": "HASH"}])
+        ddb.create_table(TableName="Alerts", BillingMode="PAY_PER_REQUEST",
+                         AttributeDefinitions=[{"AttributeName": "farmId", "AttributeType": "S"},
+                                               {"AttributeName": "date", "AttributeType": "S"}],
+                         KeySchema=[{"AttributeName": "farmId", "KeyType": "HASH"},
+                                    {"AttributeName": "date", "KeyType": "RANGE"}])
+        ddb.create_table(TableName="WhatsAppUsers", BillingMode="PAY_PER_REQUEST",
+                         AttributeDefinitions=[{"AttributeName": "waId", "AttributeType": "S"}],
+                         KeySchema=[{"AttributeName": "waId", "KeyType": "HASH"}])
+        s3 = boto3.client("s3", region_name="ap-south-1")
+        s3.create_bucket(Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
+        for mod in (flow, transcribed, deliver):
+            monkeypatch.setattr(mod, "_s3", s3)
+        yield ddb, s3
+        db._resource = None
+
+
+@pytest.fixture
+def wa(monkeypatch):
+    """WhatsApp configured, with Meta replaced by a recorder."""
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1551703414696517")
+    monkeypatch.delenv("WHATSAPP_ALERT_TEMPLATE", raising=False)
+    monkeypatch.setattr(config, "secret", lambda name: SECRETS.get(name, ""))
+    rec = Recorder()
+    for name in ("send_text", "send_audio", "send_template", "upload_media", "download_media"):
+        monkeypatch.setattr(graph, name, getattr(rec, name))
+    polly, tr = FakePolly(), FakeTranscribe()
+    monkeypatch.setattr(deliver, "_polly", polly)
+    monkeypatch.setattr(flow, "_transcribe", tr)
+    monkeypatch.setattr(transcribed, "_transcribe", tr)
+    rec.polly, rec.transcribe = polly, tr
+    return rec
+
+
+def text_msg(body, mid, name="Ramesh"):
+    return {"id": mid, "from": PHONE, "name": name, "type": "text", "text": body}
+
+
+def location_msg(mid, lat=31.9578, lon=77.1095, name="", address="Kullu, Himachal Pradesh"):
+    return {"id": mid, "from": PHONE, "name": "Ramesh", "type": "location",
+            "location": {"lat": lat, "lon": lon, "name": name, "address": address}}
+
+
+def voice_msg(mid):
+    return {"id": mid, "from": PHONE, "name": "Ramesh", "type": "audio",
+            "audio": {"id": "media-in-1", "mime_type": "audio/ogg; codecs=opus", "voice": True}}
+
+
+def sign_up(rec, crop_text="aloo"):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    return flow.handle(text_msg(crop_text, "m3"), now=NOW)
+
+
+# --- pure helpers ------------------------------------------------------------------
+
+def test_signature_matches_meta_hmac():
+    body = b'{"entry":[]}'
+    good = "sha256=" + hmac.new(b"s3cret", body, hashlib.sha256).hexdigest()
+    assert signature.is_valid(body, good, "s3cret")
+    assert not signature.is_valid(body, good, "other")
+    assert not signature.is_valid(body + b" ", good, "s3cret")
+    assert not signature.is_valid(body, "", "s3cret")
+    assert not signature.is_valid(body, good, "")  # no app secret configured -> reject
+
+
+def test_parse_reads_text_location_audio_and_skips_statuses():
+    payload = {"entry": [{"changes": [
+        {"field": "messages", "value": {
+            "contacts": [{"wa_id": PHONE, "profile": {"name": "Ramesh"}}],
+            "messages": [
+                {"from": PHONE, "id": "a", "timestamp": "1", "type": "text", "text": {"body": "hi"}},
+                {"from": PHONE, "id": "b", "type": "location",
+                 "location": {"latitude": 31.9, "longitude": 77.1, "name": "Farm"}},
+                {"from": PHONE, "id": "c", "type": "audio",
+                 "audio": {"id": "m", "mime_type": "audio/ogg; codecs=opus", "voice": True}},
+                {"from": "not-a-number", "id": "d", "type": "text", "text": {"body": "x"}},
+            ]}},
+        {"field": "messages", "value": {"statuses": [{"id": "s", "status": "delivered"}]}},
+    ]}]}
+    msgs = parse.incoming_messages(payload)
+    assert [m["type"] for m in msgs] == ["text", "location", "audio"]
+    assert msgs[0]["name"] == "Ramesh" and msgs[0]["text"] == "hi"
+    assert msgs[1]["location"]["lat"] == 31.9
+    assert msgs[2]["audio"]["voice"] is True
+
+
+@pytest.mark.parametrize("said, crop, village", [
+    ("मेरी फसल आलू है और गांव मोगा है।", "potato", "मोगा"),
+    ("सरसों की खेती है, गाँव का नाम हिसार", "mustard", "हिसार"),
+    ("Mustard, village Hisar", "mustard", "hisar"),
+    ("मैं कुल्लू गांव से हूं, सेब की खेती", "apple", "कुल्लू"),
+    ("पत्ता गोभी", "cabbage", None),
+    ("फूल गोभी", "cauliflower", None),
+    ("aloo", "potato", None),
+    ("kuch nahi", None, None),
+])
+def test_crop_and_village_from_hindi_or_hinglish(said, crop, village):
+    assert crops.find_crop(said) == crop
+    assert crops.find_village(said) == village
+
+
+def test_24_hour_window_has_a_safety_margin():
+    assert users.in_window({"lastInboundAt": NOW}, now=NOW + 23 * 3600)
+    assert not users.in_window({"lastInboundAt": NOW}, now=NOW + 24 * 3600 - 60)
+    assert not users.in_window({}, now=NOW)
+
+
+# --- sign-up conversation -------------------------------------------------------------
+
+def test_sign_up_by_location_then_typed_crop_saves_a_farm(aws, wa):
+    ddb, _ = aws
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert "नमस्ते Ramesh जी" in wa.texts()[-1]
+    assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
+    assert flow.handle(text_msg("aloo", "m3"), now=NOW) == "registered"
+
+    farms = ddb.Table("Farms").scan()["Items"]
+    assert len(farms) == 1
+    farm = farms[0]
+    assert farm["crop"] == "potato" and farm["village"] == "Kullu"
+    assert farm["lat"] == Decimal("31.9578") and farm["lon"] == Decimal("77.1095")
+    assert farm["channel"] == "whatsapp" and farm["waId"] == PHONE
+    assert "फ़सल आलू, गाँव Kullu" in wa.texts()[-1]
+    user = users.get(PHONE)
+    assert user["step"] == "registered" and user["farmId"] == farm["farmId"]
+
+
+def test_farms_api_never_returns_the_phone_number(aws, wa):
+    from farms import list_farms  # the website's GET /farms
+    sign_up(wa)
+    listed = list_farms.handler({})
+    assert listed["statusCode"] == 200 and "potato" in listed["body"]
+    assert PHONE not in listed["body"]
+
+
+def test_text_before_location_asks_for_location_again(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(text_msg("aloo", "m2"), now=NOW) == "asked_location"
+    assert wa.texts()[-1].startswith("पहले अपने खेत की लोकेशन")
+
+
+def test_location_outside_india_is_refused(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(location_msg("m2", lat=51.5, lon=-0.12), now=NOW) == "outside_india"
+    assert users.get(PHONE)["step"] == "awaiting_location"
+
+
+def test_unknown_crop_echoes_what_was_heard(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(text_msg("kuch nahi pata", "m3"), now=NOW) == "crop_not_understood"
+    assert "हमने सुना: \"kuch nahi pata\"" in wa.texts()[-1]
+    assert aws[0].Table("Farms").scan()["Items"] == []
+
+
+def test_duplicate_delivery_is_ignored(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    before = len(wa.sent)
+    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "duplicate"
+    assert len(wa.sent) == before
+
+
+def test_stop_and_start(aws, wa):
+    sign_up(wa)
+    assert flow.handle(text_msg("STOP", "m4"), now=NOW) == "stopped"
+    assert users.get(PHONE)["optedOut"] is True
+    assert flow.handle(text_msg("start", "m5"), now=NOW) == "restarted"
+    assert users.get(PHONE)["optedOut"] is False
+
+
+def test_new_location_after_sign_up_moves_the_farm(aws, wa):
+    sign_up(wa)
+    assert flow.handle(location_msg("m4", lat=30.8, lon=75.2), now=NOW) == "location_updated"
+    farm = aws[0].Table("Farms").scan()["Items"][0]
+    assert farm["lat"] == Decimal("30.8")
+
+
+# --- voice note -> Transcribe -> finished sign-up ---------------------------------------
+
+def test_voice_note_starts_a_hindi_transcription_job(aws, wa):
+    _, s3 = aws
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(voice_msg("m3"), now=NOW) == "transcribing"
+    job = wa.transcribe.started[0]
+    assert job["LanguageCode"] == "hi-IN" and job["MediaFormat"] == "ogg"
+    assert job["TranscriptionJobName"].startswith(f"hk-{PHONE}-")
+    assert job["OutputKey"] == f"transcripts/{job['TranscriptionJobName']}.json"
+    key = job["Media"]["MediaFileUri"].split(f"s3://{BUCKET}/")[1]
+    assert s3.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"OggS-fake-voice"
+    assert users.get(PHONE)["pendingJob"] == job["TranscriptionJobName"]
+
+
+def _finish_job(s3, job, transcript, status="COMPLETED"):
+    if transcript is not None:
+        s3.put_object(Bucket=BUCKET, Key=f"transcripts/{job}.json",
+                      Body=json.dumps({"results": {"transcripts": [{"transcript": transcript}]}}))
+    return transcribed.handler({"source": "aws.transcribe", "detail": {
+        "TranscriptionJobName": job, "TranscriptionJobStatus": status}})
+
+
+def test_finished_transcript_registers_the_farm_and_deletes_the_recording(aws, wa):
+    ddb, s3 = aws
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    flow.handle(voice_msg("m3"), now=NOW)
+    job = wa.transcribe.started[0]["TranscriptionJobName"]
+
+    assert _finish_job(s3, job, "मेरी फ़सल आलू है, गाँव कुल्लू") == {"status": "registered"}
+    farm = ddb.Table("Farms").scan()["Items"][0]
+    assert farm["crop"] == "potato" and farm["village"] == "कुल्लू"
+    assert "फ़सल आलू, गाँव कुल्लू" in wa.texts()[-1]
+    assert s3.list_objects_v2(Bucket=BUCKET).get("KeyCount", 0) == 0  # voice note and transcript gone
+    assert wa.transcribe.deleted == [job]
+    assert users.get(PHONE)["pendingJob"] == ""
+
+
+def test_failed_transcription_asks_again(aws, wa):
+    _, s3 = aws
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    flow.handle(voice_msg("m3"), now=NOW)
+    job = wa.transcribe.started[0]["TranscriptionJobName"]
+    assert _finish_job(s3, job, None, status="FAILED") == {"status": "voice_failed"}
+    assert wa.texts()[-1].startswith("माफ़ कीजिए")
+    assert aws[0].Table("Farms").scan()["Items"] == []
+
+
+def test_other_and_stale_jobs_are_ignored(aws, wa):
+    assert transcribed.handler({"detail": {"TranscriptionJobName": "someone-elses-job"}}) == {"status": "ignored"}
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert _finish_job(aws[1], f"hk-{PHONE}-1", "आलू") == {"status": "stale"}
+    assert aws[0].Table("Farms").scan()["Items"] == []
+
+
+# --- webhook -------------------------------------------------------------------------------
+
+def _get(params):
+    return webhook.handler({"requestContext": {"http": {"method": "GET"}}, "queryStringParameters": params})
+
+
+def _post(body, secret=SECRETS["app-secret"], b64=False):
+    raw = json.dumps(body).encode()
+    sig = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    return webhook.handler({
+        "requestContext": {"http": {"method": "POST"}},
+        "headers": {"X-Hub-Signature-256": sig},
+        "body": base64.b64encode(raw).decode() if b64 else raw.decode(),
+        "isBase64Encoded": b64,
+    })
+
+
+def test_webhook_verification(aws, wa):
+    ok = _get({"hub.mode": "subscribe", "hub.verify_token": "test-verify", "hub.challenge": "12345"})
+    assert ok["statusCode"] == 200 and ok["body"] == "12345"
+    assert _get({"hub.mode": "subscribe", "hub.verify_token": "wrong", "hub.challenge": "1"})["statusCode"] == 403
+
+
+def test_webhook_rejects_bad_signature_and_handles_good_one(aws, wa):
+    body = {"entry": [{"changes": [{"field": "messages", "value": {
+        "contacts": [{"wa_id": PHONE, "profile": {"name": "Ramesh"}}],
+        "messages": [{"from": PHONE, "id": "w1", "type": "text", "text": {"body": "hi"}}]}}]}]}
+    assert _post(body, secret="forged")["statusCode"] == 401
+    assert wa.sent == []
+    assert _post(body, b64=True)["statusCode"] == 200
+    assert "नमस्ते Ramesh जी" in wa.texts()[-1]
+
+
+def test_webhook_does_nothing_when_whatsapp_is_not_configured(aws, wa, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "")
+    body = {"entry": [{"changes": [{"field": "messages", "value": {
+        "messages": [{"from": PHONE, "id": "w1", "type": "text", "text": {"body": "hi"}}]}}]}]}
+    assert _post(body)["statusCode"] == 200
+    assert wa.sent == []
+
+
+# --- evening alert on WhatsApp ----------------------------------------------------------------
+
+def _alert_farm(farm_id, level="severe", audio_key=""):
+    return {"farmId": farm_id, "name": "Ramesh", "village": "Kullu", "crop": "potato",
+            "date": "2026-12-18", "minTempC": -1.5, "level": level, "source": "open-meteo",
+            "textHi": ["आज रात खेत में हल्की सिंचाई करें।", "पौधों को पुआल से ढकें।"],
+            "audioKey": audio_key}
+
+
+def _registered_farm_id(wa):
+    sign_up(wa)
+    return users.get(PHONE)["farmId"]
+
+
+def test_notify_sends_text_and_kajal_voice_note_inside_the_window(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    out = notify_whatsapp.handler(_alert_farm(farm_id))
+    assert out["whatsapp"] == "sent" and out["farmId"] == farm_id
+    assert PHONE not in json.dumps(out)  # the number stays out of Step Functions history
+    kind, to, text = wa.sent[-2]
+    assert kind == "text" and "⚠️ पाले की चेतावनी" in text and "-1.5°C" in text
+    assert wa.sent[-1][0] == "audio" and wa.sent[-1][3] is True  # a real voice note
+    assert wa.uploads[-1][0] == "audio/ogg"
+    assert wa.polly.calls[-1]["OutputFormat"] == "ogg_opus" and wa.polly.calls[-1]["VoiceId"] == "Kajal"
+    assert users.get(PHONE)["lastAlertStatus"] == "sent"
+
+
+def test_notify_falls_back_to_the_saved_mp3_when_the_voice_note_fails(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    aws[1].put_object(Bucket=BUCKET, Key=f"audio/{farm_id}.mp3", Body=b"ID3-mp3")
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    wa.fail_upload_mime.add("audio/ogg")
+    out = notify_whatsapp.handler(_alert_farm(farm_id, audio_key=f"audio/{farm_id}.mp3"))
+    assert out["whatsapp"] == "sent"
+    assert wa.uploads[-1][:2] == ("audio/mpeg", "himrakshak-alert.mp3")
+    assert wa.sent[-1][3] is False
+
+
+def test_notify_sends_text_only_when_no_audio_is_possible(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    monkeypatch.setattr(deliver, "_polly", FakePolly(fail=True))
+    assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "sent_text_only"
+    assert wa.sent[-1][0] == "text"
+
+
+def test_notify_sends_nothing_free_form_outside_the_window(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    before = len(wa.sent)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 30 * 3600)
+    assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "outside_window"
+    assert len(wa.sent) == before
+
+
+def test_notify_uses_the_approved_template_outside_the_window_when_set(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setenv("WHATSAPP_ALERT_TEMPLATE", "frost_alert")
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 30 * 3600)
+    assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "template"
+    assert wa.sent[-1] == ("template", PHONE, "frost_alert", "hi", ["Ramesh", "कुल्लू", "-1.5"])
+
+
+def test_notify_skips_safe_nights_web_farms_and_opted_out_farmers(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    assert notify_whatsapp.handler(_alert_farm(farm_id, level="safe"))["whatsapp"] == "skipped"
+    aws[0].Table("Farms").put_item(Item={"farmId": "web-farm", "name": "Web", "crop": "potato"})
+    assert notify_whatsapp.handler(_alert_farm("web-farm"))["whatsapp"] == "skipped"
+    flow.handle(text_msg("stop", "m9"), now=NOW)
+    assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "opted_out"
+
+
+def test_notify_never_fails_the_pipeline(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+
+    def broken(*a, **k):
+        raise graph.GraphError("Meta is down")
+    monkeypatch.setattr(graph, "send_text", broken)
+    out = notify_whatsapp.handler(_alert_farm(farm_id))
+    assert out["whatsapp"] == "failed" and out["level"] == "severe"
+
+
+def test_notify_reports_not_configured_without_meta_settings(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "")
+    assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "not_configured"
+
+
+def test_writing_again_resends_todays_alert(aws, wa):
+    farm_id = _registered_farm_id(wa)
+    from alerts.forecast import IST
+    from datetime import datetime
+    today = datetime.fromtimestamp(NOW, IST).date().isoformat()
+    aws[0].Table("Alerts").put_item(Item={
+        "farmId": farm_id, "date": today, "minTempC": Decimal("-1.5"), "level": "severe",
+        "textHi": ["पौधों को ढकें।"], "audioKey": "", "source": "open-meteo"})
+    assert flow.handle(text_msg("kya haal hai", "m4"), now=NOW) == "alert_sent"
+    assert "⚠️ पाले की चेतावनी" in wa.texts()[-1]
+
+
+def test_writing_again_without_an_alert_gets_a_status_line(aws, wa):
+    _registered_farm_id(wa)
+    assert flow.handle(text_msg("hello", "m4"), now=NOW) == "status"
+    assert wa.texts()[-1].startswith("आपका खेत जुड़ा हुआ है")
+
+
+# --- secrets ------------------------------------------------------------------------------------
+
+def test_secrets_come_from_ssm_securestring(monkeypatch):
+    with mock_aws():
+        ssm = boto3.client("ssm", region_name="ap-south-1")
+        for name, value in SECRETS.items():
+            ssm.put_parameter(Name=f"/himrakshak/whatsapp/{name}", Value=value, Type="SecureString")
+        monkeypatch.setattr(config, "_ssm", ssm)
+        monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1551703414696517")
+        config.reset_cache()
+        assert config.secret("access-token") == "test-token"
+        assert config.secret("verify-token") == "test-verify"
+        assert config.enabled()
+        config.reset_cache()
+
+
+def test_missing_secrets_turn_whatsapp_off_quietly(monkeypatch):
+    with mock_aws():
+        monkeypatch.setattr(config, "_ssm", boto3.client("ssm", region_name="ap-south-1"))
+        monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1551703414696517")
+        config.reset_cache()
+        assert config.secret("access-token") == ""
+        assert not config.enabled()
+        config.reset_cache()

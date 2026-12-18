@@ -1,0 +1,130 @@
+"""Tiny client for Meta's WhatsApp Cloud API (Graph API), using only the stdlib.
+
+Every call needs the phone number id (env) and the access token (SSM).
+Errors raise GraphError; callers decide whether that matters.
+"""
+import json
+import logging
+import urllib.error
+import urllib.request
+import uuid
+
+from whatsapp import config
+
+logger = logging.getLogger()
+
+GRAPH_HOST = "https://graph.facebook.com"
+TIMEOUT_SECONDS = 10
+
+
+class GraphError(RuntimeError):
+    pass
+
+
+def _url(path):
+    return f"{GRAPH_HOST}/{config.graph_version()}/{path.lstrip('/')}"
+
+
+def _open(request):
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            return response.read(), response.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:500].decode("utf-8", "replace")
+        raise GraphError(f"Graph API {exc.code}: {detail}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise GraphError(f"Graph API unreachable: {exc}") from None
+
+
+def _auth():
+    token = config.secret("access-token")
+    if not token:
+        raise GraphError("WhatsApp access token is not set")
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _post_json(path, payload):
+    request = urllib.request.Request(
+        _url(path),
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={**_auth(), "Content-Type": "application/json"},
+        method="POST",
+    )
+    body, _ = _open(request)
+    return json.loads(body or b"{}")
+
+
+def _send(to, message):
+    payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, **message}
+    result = _post_json(f"{config.phone_number_id()}/messages", payload)
+    ids = [m.get("id") for m in result.get("messages", [])]
+    return ids[0] if ids else None
+
+
+# --- sending -----------------------------------------------------------------
+
+def send_text(to, text):
+    return _send(to, {"type": "text", "text": {"body": text[:4096], "preview_url": False}})
+
+
+def send_audio(to, media_id, voice=False):
+    audio = {"id": media_id}
+    if voice:
+        audio["voice"] = True  # shows as a voice note; needs OGG/Opus
+    return _send(to, {"type": "audio", "audio": audio})
+
+
+def send_template(to, name, language, body_params):
+    template = {"name": name, "language": {"code": language}}
+    if body_params:
+        template["components"] = [{
+            "type": "body",
+            "parameters": [{"type": "text", "text": str(p)} for p in body_params],
+        }]
+    return _send(to, {"type": "template", "template": template})
+
+
+def mark_read(message_id):
+    _post_json(f"{config.phone_number_id()}/messages",
+               {"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
+
+
+# --- media -------------------------------------------------------------------
+
+def upload_media(data, mime_type, filename):
+    """Upload bytes to WhatsApp and return the media id."""
+    boundary = uuid.uuid4().hex
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="messaging_product"\r\n\r\nwhatsapp\r\n'.encode(),
+        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\n{mime_type}\r\n'.encode(),
+        (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+         f"Content-Type: {mime_type}\r\n\r\n").encode(),
+        data,
+        f"\r\n--{boundary}--\r\n".encode(),
+    ]
+    request = urllib.request.Request(
+        _url(f"{config.phone_number_id()}/media"),
+        data=b"".join(parts),
+        headers={**_auth(), "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    body, _ = _open(request)
+    media_id = json.loads(body or b"{}").get("id")
+    if not media_id:
+        raise GraphError("Media upload returned no id")
+    return media_id
+
+
+def download_media(media_id, max_bytes=16 * 1024 * 1024):
+    """Fetch an incoming media file. Returns (bytes, mime_type)."""
+    request = urllib.request.Request(_url(media_id), headers=_auth())
+    body, _ = _open(request)
+    info = json.loads(body or b"{}")
+    url = info.get("url")
+    if not url or not url.startswith("https://"):
+        raise GraphError("Media lookup returned no https URL")
+    # The URL is only valid for 5 minutes and also needs the bearer token.
+    data, content_type = _open(urllib.request.Request(url, headers=_auth()))
+    if len(data) > max_bytes:
+        raise GraphError("Media file is too large")
+    return data, info.get("mime_type") or content_type

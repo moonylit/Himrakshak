@@ -37,7 +37,7 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
               <span className="dot" style={{ background: levelColour(farm.lastLevel) }} aria-hidden="true" />
               <span className="farm-main">
                 <strong>{farm.name}</strong>
-                <span className="muted">{farm.village} · {farm.crop}</span>
+                <span className="muted">{[farm.village, farm.crop].filter(Boolean).join(' · ')}</span>
                 {liveLows[farm.farmId] && (
                   <span className="live" title="Live forecast from Open-Meteo for 6 PM to 8 AM">
                     आज रात <b style={{ color: levelColour(liveLows[farm.farmId].level) }}>{liveLows[farm.farmId].minTempC}°C</b> · लाइव

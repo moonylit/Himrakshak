@@ -16,7 +16,7 @@ const RunNowButton = p1['./components/RunNowButton.jsx']?.default
 function AlertPlaceholder({ farm }) {
   return (
     <section className="card" aria-label="Frost alert">
-      <h2>{farm ? `${farm.name} · ${farm.village}` : 'अलर्ट / Alert'}</h2>
+      <h2>{farm ? [farm.name, farm.village].filter(Boolean).join(' · ') : 'अलर्ट / Alert'}</h2>
       {farm ? (
         <p>
           <span className="dot" style={{ background: levelColour(farm.lastLevel) }} aria-hidden="true" />{' '}

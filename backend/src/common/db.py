@@ -22,6 +22,10 @@ def alerts_table():
     return _ddb().Table(os.environ["ALERTS_TABLE"])
 
 
+def whatsapp_users_table():
+    return _ddb().Table(os.environ["WHATSAPP_USERS_TABLE"])
+
+
 def to_plain(value):
     """Convert DynamoDB Decimals (recursively) to int/float for JSON."""
     if isinstance(value, Decimal):

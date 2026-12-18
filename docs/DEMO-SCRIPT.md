@@ -28,6 +28,7 @@ The judges only see this video, and a feature that isn't in it doesn't count. So
 
 - **Bedrock still blocked on the account:** the card will say "Standard advice (fallback)". Show it as it is and say "Bedrock writes the advice; right now this account is using the built-in fallback." Don't claim Bedrock wrote it.
 - **No voice note on a farm:** the phone's own Hindi voice reads the lines. Say "this phone is reading the lines" rather than calling it Polly.
+- **WhatsApp:** show the sign-up and the alert on a phone only if it worked live that day. If it didn't, leave it out of the video and keep "WhatsApp alerts" in the closing line as next.
 - **Every pin is green:** say so. Then open an older alert or Kullu, if it has one, to show the voice note.
 
 ## After recording

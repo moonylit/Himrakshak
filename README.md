@@ -36,6 +36,20 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 - **Add a farm:** tap its spot on the map and fill in three fields.
 - **Run now:** start the whole pipeline on demand instead of waiting for 6 PM.
 
+## On WhatsApp
+
+A farmer without the app can sign up and get alerts on WhatsApp (Meta's WhatsApp Cloud API, called from Lambda):
+
+1. They message the Himrakshak number and share a **location pin** for the farm.
+2. They **say the crop and village in a voice note**, in Hindi (or type the crop). Amazon Transcribe (`hi-IN`) turns the voice note into text, and the reply repeats back what it heard. The recording and transcript are deleted as soon as the farm is saved.
+3. The farm joins the same `Farms` table and the same 6 PM run, and shows on the map like any other.
+4. On a red or amber night, the farmer gets the Hindi tips as a message plus a **WhatsApp voice note** in Kajal's voice (Polly, OGG/Opus). If that voice note can't be made, the saved MP3 is sent; if neither works, the text still goes.
+
+**STOP** turns alerts off and **START** turns them back on. Any new message from a registered farmer resends tonight's alert.
+
+**WhatsApp's 24-hour rule.** WhatsApp lets a business send free-form messages only within 24 hours of the farmer's last message. Outside that window Himrakshak sends nothing, unless a Meta-approved message template is set in the `WhatsAppAlertTemplate` parameter (empty by default). So today a farmer gets the evening alert if they wrote in the last 24 hours. Getting a template approved, and moving from Meta's test number to a real one, are the next steps before this could serve farmers at scale.
+<!-- TODO before submit: say here whether the WhatsApp flow was tested live on a phone. Until then it is tested only against mocks. -->
+
 ## How it works
 
 ![Himrakshak architecture](docs/architecture.png)
@@ -51,8 +65,9 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
    | above 2°C | safe | green | no |
 
 4. Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines for that crop. If Bedrock is unavailable, fixed Hindi lines are used instead.
-5. Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3.
-6. The app shows each farm's pin colour, the Hindi lines and a player for the voice note.
+5. Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3. If Polly fails, the farm still gets its text alert.
+6. Farmers who signed up on WhatsApp get the alert there (see above).
+7. The app shows each farm's pin colour, the Hindi lines and a player for the voice note.
 
 ## AWS services
 
@@ -64,8 +79,11 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 | AWS Step Functions | The nightly pipeline: forecast, advice, voice, save, 5 farms at a time |
 | Amazon EventBridge Scheduler | Runs the pipeline at 6 PM IST every day |
 | Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for the farmer's crop |
-| Amazon Polly | Hindi voice notes |
+| Amazon Polly | Hindi voice notes (MP3 for the app, OGG/Opus for WhatsApp) |
+| Amazon Transcribe | Hindi speech to text for the crop and village in a WhatsApp voice note |
+| AWS Systems Manager Parameter Store | The WhatsApp secrets, as SecureString parameters |
 | Amazon S3 | Voice notes, shared through 1-hour presigned links, deleted after 30 days |
+| Amazon EventBridge | Hands a finished Transcribe job to Lambda |
 | Amazon Location Service | The map (Standard style, API key) |
 | AWS Amplify Hosting | Hosts the React app and redeploys on every push to `main` |
 | AWS SAM | All backend infrastructure as code |
@@ -78,12 +96,13 @@ Everything runs in **Asia Pacific (Mumbai), `ap-south-1`**.
 - **No invented farming advice:** the model only rewrites a fixed list of standard frost practices.
 - **One bad farm doesn't stop the rest:** each step retries twice, then the failure is logged and the other farms finish.
 - **Safe to run twice:** alerts are keyed by farm and date, so a second run replaces that day's alert.
+- **WhatsApp can't break the run:** the WhatsApp step never retries (so no farmer gets a message twice) and never stops the alert being saved. Webhook calls without Meta's signature are refused.
 - **Works on a cheap phone:** the voice note falls back to the phone's own Hindi voice, then to text on screen; the live forecast is one small request cached for 30 minutes.
 
 ## Repo layout
 
 ```
-backend/    SAM template, Lambdas (src/farms, src/alerts, src/common), state machine, seed script, tests
+backend/    SAM template, Lambdas (src/farms, src/alerts, src/whatsapp, src/common), state machine, seed script, tests
 frontend/   React + Vite app (MapLibre GL JS with Amazon Location)
 docs/       Architecture diagram and writeup
 amplify.yml Amplify Hosting build settings (app root: frontend)
@@ -131,6 +150,25 @@ In the Amazon Location console (Mumbai), create an **API key** with **Maps** per
    sam deploy --parameter-overrides AppOrigin=https://main.<app-id>.amplifyapp.com
    ```
 
+   Later deploys keep this `AppOrigin`. If you update the stack in the CloudFormation console instead, keep **Use existing value** for `AppOrigin`.
+
+### 4. WhatsApp (optional)
+
+The stack deploys without WhatsApp set up, and the website works either way.
+
+1. In Meta's developer site, create an app with the **Connect with customers through WhatsApp** use case and add the test phone numbers that may receive messages.
+2. The stack's `WhatsAppPhoneNumberId` parameter defaults to our test number's ID (not a secret). For another number, set that parameter when you deploy.
+3. Put the three secrets in SSM Parameter Store as SecureString. They never go in Git:
+
+   ```bash
+   read -s T && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/access-token --value "$T"
+   read -s S && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/app-secret --value "$S"
+   read -s V && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/verify-token --value "$V"
+   unset T S V
+   ```
+
+4. In Meta, **WhatsApp → Configuration → Webhook**: paste the stack's `WhatsAppWebhookUrl` output as the callback URL, the verify token from step 3, then subscribe to the `messages` field.
+
 ### Run the app locally
 
 ```bash
@@ -163,6 +201,7 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 | `GET /alerts?farmId=…` | none | `200 [ { "date", "minTempC", "level", "textHi", "audioUrl", "source" } ]`, newest first, at most 7 |
 | `POST /run` | `{}` or `{ "farmId" }` | `202 { "executionArn", "startedAt" }` |
 | `GET /run/status?executionArn=…` | none | `200 { "status" }` |
+| `GET /whatsapp`, `POST /whatsapp` | Meta's webhook check and messages (signed) | for Meta only |
 
 `POST /farms` checks that `name` and `village` are 1 to 60 characters, `lat` is 6 to 37 and `lon` is 68 to 98 (India).
 
