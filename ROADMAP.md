@@ -2,6 +2,8 @@
 
 **Himrakshak** sends Hindi voice frost alerts to farmers. Every evening it checks tonight's forecast for each farm. If frost is likely, it writes 3 short Hindi tips, turns them into a voice note and shows the farm on a map.
 
+**Update, Dec 18:** farmers now use Himrakshak on **WhatsApp**. They sign up by sharing a location pin and saying their crop in a Hindi voice note, and the evening voice alert arrives in the same chat. The website stays as the map dashboard for officers and the judges. Section 9 has the flow and **Rohan's WhatsApp to-do list**.
+
 **Event:** WeMakeDevs × AWS Winter Hacks.
 **Hard deadline:** Sun Dec 20, midnight IST.
 **Our target:** submitted by Dec 20, 10 PM IST.
@@ -11,6 +13,7 @@
 | **Person 1** | **Rohan** | **Alert engine**: forecast, Bedrock Hindi tips, Polly voice, Step Functions pipeline, daily schedule, alert API, alert card and Run now button, writeup |
 | **Person 2** | **Ayaan** | **Farms and app**: repo and SAM skeleton, DynamoDB, farm API, demo farms, React app on Amplify, Location map, add-farm form, layout, README and diagram |
 | **Both** | | Registration, API contract, full-flow test, demo video, making the repo public, submission |
+| **WhatsApp (Dec 18)** | **Rohan** and **Ayaan** | Rohan: Meta setup, secrets, webhook, phone tests. Ayaan: WhatsApp code PR, deploy. Details in section 9 |
 
 ---
 
@@ -30,6 +33,7 @@
 5. **No secrets in Git:**
    - The Location API key goes in `frontend/.env.local`, which is git-ignored; Amplify gets it as an environment variable.
    - AWS keys never go in the repo.
+   - The Meta access token, app secret and webhook verify token go only into **SSM Parameter Store** (section 9.4). Never in Git, the chat, screenshots or the demo video.
 6. **Repo history:**
    - The first commit must be after Dec 17, 8 AM IST. No code from older projects.
    - The repo is private now and **must be public before we submit**.
@@ -358,7 +362,8 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
   1. **Problem, about 20 seconds:** one night of frost can wipe out a field, and warnings rarely reach farmers in Hindi or in voice.
   2. **Live app, about 90 seconds:** add a farm, press Run now, the pin turns red, play the Hindi voice note.
   3. **AWS, about 50 seconds:** the diagram, then the Step Functions run graph, the Scheduler at 6 PM IST, the S3 audio files and the Bedrock and Polly calls.
-  4. **Close, about 20 seconds:** who it helps and what's next (WhatsApp, more languages).
+  4. **Close, about 20 seconds:** who it helps and what's next (approved WhatsApp template for alerts outside 24 hours, more languages).
+- [ ] The WhatsApp part of the script (sign-up on a phone, then the voice alert arriving) is in section 9.6.
 - [ ] Record with both voices if you like. Upload to YouTube (unlisted is fine). Check that it's under 3:00.
 
 ### S5. Go public and submit
@@ -368,28 +373,104 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 
 ---
 
-## 9. Handoff points (IST)
+## 9. WhatsApp farmer flow (added Dec 18)
+
+### 9.1 How it works
+1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then shares a **location pin** for the farm.
+2. **Crop:** the farmer says the crop (and village) in a **Hindi voice note**, for example "मेरी फ़सल आलू है, गाँव मोगा". **Amazon Transcribe** (`hi-IN`) turns it into text, and the farm is saved to the `Farms` table. Typing the crop also works.
+3. **Every evening:** the existing 6 PM Step Functions run checks every farm, WhatsApp ones included.
+4. **Alert:** for red and amber farms, a new **Notify** step sends the 3 Hindi tips as text plus **Kajal's voice note** (Polly) on WhatsApp.
+5. **Dashboard:** the website keeps showing every farm, WhatsApp ones included, as red, amber or green pins.
+
+**WhatsApp's 24-hour rule:** we can send free-form messages, the voice note included, only within 24 hours of the farmer's last message. In the demo the farmer has just messaged, so it works. Outside 24 hours the code skips the send, or uses a Meta-approved template if one is set (section 9.7). This goes in the README as the next step.
+
+**Provider:** Meta's **WhatsApp Cloud API**, called directly from Lambda over HTTPS. Webhook: API Gateway route `/whatsapp`.
+
+### 9.2 Who does what
+| Piece | Owner |
+|---|---|
+| Meta developer account, app, test number, recipients, tokens (9.3) | **Rohan** |
+| Putting the secrets into SSM on the AWS account we deploy to (9.4) | **Rohan** |
+| Connecting the webhook in Meta after the deploy (9.5) | **Rohan** |
+| Phone tests and the WhatsApp shots for the video (9.6) | **Rohan**, with Ayaan |
+| Review the PR, because it adds a Notify step to his state machine and his `ALERT ENGINE` section | **Rohan** |
+| WhatsApp code: webhook, voice-note crop with Transcribe, Notify step, tests, README | **Ayaan** (with Claude), on a branch with a PR |
+| Deploy (`sam build && sam deploy`) once CloudShell opens | **Ayaan**, or Rohan's account as the backup |
+
+### 9.3 Rohan: Meta setup (today, about 30 minutes)
+- [ ] Go to **developers.facebook.com**, log in with Facebook and register as a developer.
+- [ ] **My Apps → Create App.** Name it `Himrakshak`, pick the use case **"Connect with customers through WhatsApp"**, and create a new **business portfolio** when it asks (free; name it `Himrakshak`).
+- [ ] In the app: **WhatsApp → API Setup.** Meta gives a free **test phone number**.
+- [ ] Under **To**, add **your number and Ayaan's number**. WhatsApp sends each phone a code; enter it. (Only these numbers can get messages from a test number.)
+- [ ] Press **Send message** to send the `hello_world` template. Check it arrives on both phones.
+- [ ] Hand over in the team chat (these two are **not** secrets):
+  - **Phone number ID** (on the API Setup page)
+  - **WhatsApp Business Account ID** (same page)
+- [ ] **Permanent access token** (the token on API Setup stops working within a day):
+  1. **business.facebook.com → Settings → Users → System users → Add.** Name `himrakshak-bot`, role **Admin**.
+  2. **Assign assets:** the `Himrakshak` app with full control, and the WhatsApp account with full control.
+  3. **Generate token:** pick the `Himrakshak` app, expiry **Never**, and tick `whatsapp_business_messaging` and `whatsapp_business_management`.
+  4. Copy it straight into a password manager or a private note. **Do not send it in chat or put it in Git.**
+- [ ] **App secret:** in the app, **App settings → Basic → App secret → Show.** Same rule: keep it private.
+- [ ] Pick a **verify token**: any long random word you make up, for example from a password generator. Keep it private too.
+- **Done when:** `hello_world` reached both phones, and the two IDs are in the team chat.
+
+### 9.4 Rohan: put the secrets into AWS (after the stack is deployed, 5 minutes)
+In **CloudShell, Mumbai (`ap-south-1`)**, on the account we deployed to. `read -s` keeps each value off the screen and out of the shell history:
+```
+read -s T && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/access-token --value "$T"
+read -s S && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/app-secret --value "$S"
+read -s V && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/verify-token --value "$V"
+unset T S V
+```
+Paste the value after each line and press Enter. The Lambdas read these and refresh them every 5 minutes, so a new token needs no redeploy.
+- **Done when:** `aws ssm get-parameters-by-path --region ap-south-1 --path /himrakshak/whatsapp --query 'Parameters[].Name'` lists all three names.
+
+### 9.5 Rohan: connect the webhook in Meta (after 9.4)
+- [ ] Get the URL: `aws cloudformation describe-stacks --region ap-south-1 --stack-name himrakshak --query "Stacks[0].Outputs[?OutputKey=='WhatsAppWebhookUrl'].OutputValue" --output text`
+- [ ] In the Meta app: **WhatsApp → Configuration → Webhook → Edit.** Callback URL = that URL. Verify token = the same verify token from 9.3. Press **Verify and save**.
+- [ ] Under **Webhook fields**, **subscribe** to `messages`.
+- **Done when:** Meta shows the webhook as verified, and `messages` is subscribed.
+
+### 9.6 Rohan with Ayaan: phone tests and video shots
+- [ ] From your phone, send "hi" to the test number. You get a Hindi welcome asking for the location.
+- [ ] Share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
+- [ ] Send a voice note: "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard, and the farm appears on the website map.
+- [ ] Press **Run now** on the website. Within about a minute, WhatsApp shows the Hindi tips and Kajal's voice note.
+- [ ] Also check: a typed crop ("aloo") works; a warm location gets no alert; sending "STOP" stops alerts and "START" turns them back on.
+- [ ] Screen-record the phone for the video: sign-up (about 30 s) and the alert arriving (about 20 s).
+- **Done when:** both phones got a voice alert from a Run now.
+
+### 9.7 Later, not for the demo
+- [ ] Submit a WhatsApp message template for approval (category Utility, language Hindi) for alerts outside the 24-hour window. The code already has a setting for its name.
+- [ ] Move from the test number to a real business number (needs Meta business verification).
+
+---
+
+## 10. Handoff points (IST)
 
 | When | From | To | What |
 |---|---|---|---|
 | Dec 17, evening | P2 | P1 | IAM login, repo on `main` with the SAM skeleton |
 | Dec 17, 9 PM | both | both | API contract frozen; Polly and Bedrock test results known |
-| Dec 18, 8 PM | P2 | P1 | Farm API live with 5 seeded farms; Amplify URL showing the map |
-| Dec 18, 8 PM | P1 | P2 | Alert API live; one manual run has saved alerts |
-| Dec 19, 12 PM | both | both | Full flow works on the live app (S3) |
+| Dec 18, 3 PM | Rohan | Ayaan | Meta app and test number working; `hello_world` reached both phones; Phone number ID and WhatsApp Business Account ID shared (9.3) |
+| Dec 18, 8 PM | Ayaan | Rohan | WhatsApp PR ready for review (webhook, voice-note crop, Notify step) |
+| As soon as AWS opens (target Dec 18 night) | Ayaan | both | Stack deployed, 5 farms seeded, Amplify URL showing the map. If Ayaan's account is still locked at 9 PM Dec 18, deploy on Rohan's account |
+| Right after the deploy | Rohan | both | Secrets in SSM (9.4), webhook verified in Meta (9.5) |
+| Dec 19, 12 PM | both | both | Full flow works: website (S3) and WhatsApp on both phones (9.6) |
+| Dec 19, 6 PM | both | both | WhatsApp go or no-go. If it isn't working, the video shows the website flow only |
 | Dec 19, 9 PM | both | both | Feature freeze, and the demo script agreed |
 | Dec 20, 6 PM | both | both | Video uploaded; README and writeup final |
 | Dec 20, 8 PM | P2 | both | Repo public |
 | **Dec 20, 10 PM** | both | | **Submitted** (hard deadline midnight) |
 
-**Stretch, only if everything above is done by Dec 19 noon:** WhatsApp alerts through AWS End User Messaging Social. This needs the AWS Paid Plan and a Meta business account, so drop it at 6 PM Dec 19 if it isn't working.
-
 ---
 
-## 10. Submission checklist
+## 11. Submission checklist
 - [ ] Public GitHub repo, all commits Dec 17 or later
 - [ ] YouTube demo 3:00 or shorter, clearly showing AWS
 - [ ] Writeup: problem, build, where AWS fits, **AI tools used**
 - [ ] Live Amplify URL (if asked)
 - [ ] Both members registered, checked in and on the team
+- [ ] No Meta token, app secret or verify token anywhere in the repo history or the video
 - [ ] Submitted by Dec 20, 10 PM IST
