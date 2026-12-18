@@ -4,9 +4,17 @@
 
 Every evening Himrakshak checks tonight's forecast for each farm. If frost is likely, it writes 3 short Hindi tips, turns them into a voice note and shows the farm on a map in red or amber.
 
-Built for **WeMakeDevs × AWS Winter Hacks** by Ayaan and Rohan.
+Built for **WeMakeDevs × AWS Winter Hacks** (17 to 20 December 2026) by Ayaan and Rohan.
 
-> Screenshot and demo video: _added after the first deploy._ The demo script is in [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md).
+| | |
+|---|---|
+| 🎥 **Demo video** | **[TODO before submit: YouTube link]** |
+| 🌐 **Live app** | **[TODO before submit: Amplify URL, or "run it locally" below]** |
+| 📝 **Writeup** | [docs/WRITEUP.md](docs/WRITEUP.md) |
+
+<!-- TODO before submit: add a phone screenshot of the map with red and amber pins, e.g. docs/screenshot.png -->
+
+**In one line:** EventBridge Scheduler → Step Functions → Lambda reads tonight's forecast → Amazon Bedrock writes 3 Hindi steps → Amazon Polly speaks them → the farmer taps ▶ सुनें on an Amazon Location map hosted on Amplify.
 
 ## The problem
 
@@ -63,6 +71,14 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 | AWS SAM | All backend infrastructure as code |
 
 Everything runs in **Asia Pacific (Mumbai), `ap-south-1`**.
+
+## Built to keep working
+
+- **Advice never goes missing:** Bedrock's output is checked (exactly 3 lines, mostly Devanagari, each under 15 words). If it fails the check, fixed Hindi tips are used, and the alert card says which one the farmer got.
+- **No invented farming advice:** the model only rewrites a fixed list of standard frost practices.
+- **One bad farm doesn't stop the rest:** each step retries twice, then the failure is logged and the other farms finish.
+- **Safe to run twice:** alerts are keyed by farm and date, so a second run replaces that day's alert.
+- **Works on a cheap phone:** the voice note falls back to the phone's own Hindi voice, then to text on screen; the live forecast is one small request cached for 30 minutes.
 
 ## Repo layout
 
@@ -154,6 +170,11 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 
 - **Ayaan** ([@moonylit](https://github.com/moonylit)): farms, API, app, map, README and diagram
 - **Rohan** ([@rohanmoholkar](https://github.com/rohanmoholkar)): alert engine, Bedrock, Polly, Step Functions, schedule and writeup
+
+## AI tools used
+
+- **Amazon Bedrock (Nova Lite)** and **Amazon Polly (Kajal)** run inside the app, for the Hindi advice and voice notes.
+- **Claude (Anthropic)**, through Claude Code and the Claude app, helped plan the build and write much of the code, tests and docs. We reviewed and merged every change.
 
 ## Credits
 
