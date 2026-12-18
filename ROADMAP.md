@@ -376,8 +376,8 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 ## 9. WhatsApp farmer flow (added Dec 18)
 
 ### 9.1 How it works
-1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then shares a **location pin** for the farm.
-2. **Crop:** the farmer says the crop (and village) in a **Hindi voice note**, for example "मेरी फ़सल आलू है, गाँव मोगा". **Amazon Transcribe** (`hi-IN`) turns it into text, and the farm is saved to the `Farms` table. Typing the crop also works.
+1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then taps WhatsApp's **Send location** button to share the farm's location pin.
+2. **Crop:** the farmer taps the **picture of the crop** (7 picture cards, a list of 8 more crops, and a second list of fruit and the rest: 23 crops in all, plus "another crop"), and the farm is saved to the `Farms` table. Typing the crop also works, and so does a **Hindi voice note** such as "मेरी फ़सल आलू है, गाँव मोगा", which **Amazon Transcribe** (`hi-IN`) turns into text once Transcribe is on for the account.
 3. **Every evening:** the existing 6 PM Step Functions run checks every farm, WhatsApp ones included.
 4. **Alert:** for red and amber farms, a new **Notify** step sends the 3 Hindi tips as text plus **Kajal's voice note** (Polly) on WhatsApp.
 5. **Dashboard:** the website keeps showing every farm, WhatsApp ones included, as red, amber or green pins.
@@ -433,9 +433,12 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - **Done when:** Meta shows the webhook as verified, and `messages` is subscribed.
 
 ### 9.6 Rohan with Ayaan: phone tests and video shots
-- [ ] From your phone, send "hi" to the test number. You get a Hindi voice note, then the Hindi welcome asking for the location. Each later question also comes as a voice note first.
-- [ ] Share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
-- [ ] Send a voice note: "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard, and the farm appears on the website map.
+- [ ] From your phone, send "hi" to the test number. You get a Hindi voice note, then the Hindi welcome with a **Send location** button under it. Each later question also comes as a voice note first.
+- [ ] Tap the button and share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
+- [ ] You get 7 crop pictures, each with a button, then a "दूसरी फ़सल" list. Tap **🥔 आलू**: the reply names the crop and the farm appears on the website map.
+- [ ] Open the "दूसरी फ़सल" list and tap **फल और बाक़ी फ़सलें**: a second list with banana, papaya, mango, guava, kinnow, apple, rajma and spinach opens. Tap **पपीता**: the reply names it.
+- [ ] Also try a row from the "दूसरी फ़सल" list, and "कोई और फ़सल" followed by a typed crop.
+- [ ] Only once Transcribe is on for the account: send a voice note, "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard.
 - [ ] Press **Run now** on the website. Within about a minute, WhatsApp shows the Hindi tips and Kajal's voice note.
 - [ ] Also check: a typed crop ("aloo") works; a warm location gets no alert; sending "STOP" stops alerts and "START" turns them back on.
 - [ ] Screen-record the phone for the video: sign-up (about 30 s) and the alert arriving (about 20 s).
