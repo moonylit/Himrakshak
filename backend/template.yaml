@@ -18,6 +18,31 @@ Parameters:
       https://main.d1234abcd.amplifyapp.com. Leave empty until Amplify is set up.
       http://localhost:5173 is always allowed.
 
+  # --- WhatsApp (non-secret settings; the secrets live in SSM, see README) ---
+  WhatsAppPhoneNumberId:
+    Type: String
+    Default: ''
+    Description: >-
+      Phone number ID from Meta's WhatsApp API Setup page. Leave empty to keep
+      WhatsApp off; the website flow works either way.
+  WhatsAppSsmPrefix:
+    Type: String
+    Default: /himrakshak/whatsapp
+    AllowedPattern: '^/[A-Za-z0-9_./-]+$'
+    Description: >-
+      SSM path holding the SecureString parameters access-token, app-secret and
+      verify-token.
+  GraphApiVersion:
+    Type: String
+    Default: v25.0
+    AllowedPattern: '^v[0-9]+\.[0-9]+$'
+  WhatsAppAlertTemplate:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional Meta-approved template name for alerts outside WhatsApp's 24-hour
+      window. Empty means those alerts are skipped.
+
 Conditions:
   HasAppOrigin: !Not [!Equals [!Ref AppOrigin, '']]
 
@@ -254,6 +279,7 @@ Resources:
         VoiceFunctionArn: !GetAtt VoiceFunction.Arn
         SaveAlertFunctionArn: !GetAtt SaveAlertFunction.Arn
         LogFailureFunctionArn: !GetAtt LogFailureFunction.Arn
+        NotifyWhatsAppFunctionArn: !GetAtt NotifyWhatsAppFunction.Arn
       Logging:
         Level: ERROR
         IncludeExecutionData: false
@@ -273,6 +299,8 @@ Resources:
             FunctionName: !Ref SaveAlertFunction
         - LambdaInvokePolicy:
             FunctionName: !Ref LogFailureFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref NotifyWhatsAppFunction
         - Statement:
             # Required by Step Functions to deliver execution logs; these
             # log-delivery actions do not support resource-level permissions.
@@ -395,6 +423,169 @@ Resources:
             Path: /run/status
             Method: GET
 
+  # ===== WHATSAPP (P2) =====
+  # Farmers sign up and get alerts on WhatsApp (Meta Cloud API). Without the
+  # phone number ID and the SSM secrets these functions do nothing harmful:
+  # the webhook rejects unsigned calls and the Notify step reports not_configured.
+  WhatsAppUsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: waId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: waId
+          KeyType: HASH
+
+  WhatsAppWebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: whatsapp.webhook.handler
+      Description: GET/POST /whatsapp - Meta webhook check and farmer messages
+      Timeout: 25
+      Environment:
+        Variables:
+          WHATSAPP_USERS_TABLE: !Ref WhatsAppUsersTable
+          AUDIO_BUCKET: !Ref AudioBucket
+          WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
+          WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
+          GRAPH_API_VERSION: !Ref GraphApiVersion
+          WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
+          ALERTS_TABLE: !Ref AlertsTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt WhatsAppUsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt AlertsTable.Arn
+            # Voice notes go to whatsapp-in/; Transcribe reads them and writes
+            # transcripts/ with this role's permissions.
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub ${AudioBucket.Arn}/whatsapp-in/*
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${AudioBucket.Arn}/transcripts/*
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${AudioBucket.Arn}/audio/*
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt AudioBucket.Arn
+            - Effect: Allow
+              Action: transcribe:StartTranscriptionJob
+              Resource: '*' # Transcribe has no resource-level permissions for this action
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
+      Events:
+        Verify:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /whatsapp
+            Method: GET
+        Receive:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /whatsapp
+            Method: POST
+
+  TranscriptionDoneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: whatsapp.transcribed.handler
+      Description: Finish WhatsApp sign-up when a voice note's Transcribe job ends
+      Timeout: 25
+      Environment:
+        Variables:
+          WHATSAPP_USERS_TABLE: !Ref WhatsAppUsersTable
+          AUDIO_BUCKET: !Ref AudioBucket
+          WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
+          WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
+          GRAPH_API_VERSION: !Ref GraphApiVersion
+          WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt WhatsAppUsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${AudioBucket.Arn}/transcripts/*
+            - Effect: Allow
+              Action: s3:DeleteObject
+              Resource:
+                - !Sub ${AudioBucket.Arn}/transcripts/*
+                - !Sub ${AudioBucket.Arn}/whatsapp-in/*
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt AudioBucket.Arn
+            - Effect: Allow
+              Action: transcribe:DeleteTranscriptionJob
+              Resource: !Sub arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/hk-*
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
+      Events:
+        JobDone:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.transcribe]
+              detail-type: [Transcribe Job State Change]
+              detail:
+                TranscriptionJobStatus: [COMPLETED, FAILED]
+                TranscriptionJobName: [{prefix: hk-}]
+
+  NotifyWhatsAppFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: alerts.notify_whatsapp.handler
+      Description: Pipeline step - send red and amber alerts on WhatsApp
+      Timeout: 30
+      Environment:
+        Variables:
+          WHATSAPP_USERS_TABLE: !Ref WhatsAppUsersTable
+          AUDIO_BUCKET: !Ref AudioBucket
+          WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
+          WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
+          GRAPH_API_VERSION: !Ref GraphApiVersion
+          WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt WhatsAppUsersTable.Arn
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${AudioBucket.Arn}/audio/*
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
+
 Outputs:
   # ===== SHARED outputs (P2) =====
   ApiUrl:
@@ -410,3 +601,7 @@ Outputs:
     Value: !Ref AudioBucket
   AlertsTableName:
     Value: !Ref AlertsTable
+  # ===== WHATSAPP outputs (P2) =====
+  WhatsAppWebhookUrl:
+    Description: Callback URL to paste into Meta (WhatsApp > Configuration)
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod/whatsapp

@@ -1,0 +1,234 @@
+"""The farmer's WhatsApp conversation.
+
+1. Any first message      -> welcome, ask for the farm's location pin
+2. Location pin           -> saved, ask for the crop (and village) by voice note
+3. Voice note             -> Amazon Transcribe (hi-IN) job; transcribed.py finishes it
+   (or a typed crop name) -> farm saved in Farms; the evening run now covers it
+4. Later messages         -> today's alert again if there is one (this reopens
+                             WhatsApp's 24-hour window), else a status line
+STOP / START turn alerts off and on.
+"""
+import logging
+import os
+import re
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+from common.db import alerts_table, farms_table, to_plain
+from farms.validation import LAT_RANGE, LON_RANGE
+from whatsapp import crops, deliver, graph, texts, users
+
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+
+IST = timezone(timedelta(hours=5, minutes=30))
+STOP_WORDS = {"stop", "बंद", "रोको", "unsubscribe"}
+START_WORDS = {"start", "चालू", "शुरू"}
+MEDIA_FORMATS = {  # WhatsApp mime type -> Amazon Transcribe MediaFormat
+    "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "mp4",
+    "audio/aac": None, "audio/amr": "amr", "audio/webm": "webm",
+}
+
+_s3 = None
+_transcribe = None
+
+
+def _s3_client():
+    global _s3
+    if _s3 is None:
+        _s3 = boto3.client("s3")
+    return _s3
+
+
+def _transcribe_client():
+    global _transcribe
+    if _transcribe is None:
+        _transcribe = boto3.client("transcribe")
+    return _transcribe
+
+
+def reply(wa_id, text):
+    try:
+        graph.send_text(wa_id, text)
+    except graph.GraphError as exc:
+        logger.warning("reply to farmer failed: %s", exc)
+
+
+# --- entry point ---------------------------------------------------------------
+
+def handle(msg, now=None):
+    """Handle one parsed incoming message. Returns a short outcome for logs/tests."""
+    wa_id = msg["from"]
+    user, duplicate = users.touch(wa_id, msg.get("name", ""), msg["id"], now=now)
+    if duplicate:
+        return "duplicate"
+
+    kind = msg.get("type")
+    word = (msg.get("text") or "").strip().lower()
+
+    if word in STOP_WORDS:
+        users.update(wa_id, optedOut=True)
+        reply(wa_id, texts.STOPPED)
+        return "stopped"
+    if word in START_WORDS:
+        users.update(wa_id, optedOut=False)
+        if user.get("step") == "registered":
+            reply(wa_id, texts.RESTARTED)
+            return "restarted"
+
+    step = user.get("step") or "awaiting_location"
+    if kind == "location":
+        return handle_location(user, msg["location"])
+    if step == "awaiting_location":
+        reply(wa_id, texts.ASK_LOCATION_AGAIN if user.get("welcomed")
+              else texts.welcome(user.get("name", "")))
+        users.update(wa_id, welcomed=True)
+        return "asked_location"
+    if kind == "audio":
+        return start_transcription(user, msg)
+    if step == "awaiting_crop":
+        return complete(wa_id, msg.get("text") or "", typed=True)
+    # registered
+    if crops.find_crop(msg.get("text") or ""):
+        return complete(wa_id, msg.get("text") or "", typed=True)
+    return send_latest_or_status(user, now=now)
+
+
+# --- steps ---------------------------------------------------------------------
+
+def _place_hint(location):
+    name = (location.get("name") or "").strip()
+    if name:
+        return name[:60]
+    address = (location.get("address") or "").split(",")[0].strip()
+    return address[:60]
+
+
+def handle_location(user, location):
+    wa_id = user["waId"]
+    try:
+        lat, lon = float(location.get("lat")), float(location.get("lon"))
+    except (TypeError, ValueError):
+        reply(wa_id, texts.ASK_LOCATION_AGAIN)
+        return "bad_location"
+    if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
+        reply(wa_id, texts.OUTSIDE_INDIA)
+        return "outside_india"
+
+    lat_d, lon_d = Decimal(str(round(lat, 4))), Decimal(str(round(lon, 4)))
+    hint = _place_hint(location)
+    if user.get("step") == "registered" and user.get("farmId"):
+        farms_table().update_item(
+            Key={"farmId": user["farmId"]},
+            UpdateExpression="SET lat = :a, lon = :o",
+            ExpressionAttributeValues={":a": lat_d, ":o": lon_d},
+        )
+        users.update(wa_id, lat=lat_d, lon=lon_d, villageHint=hint)
+        reply(wa_id, texts.LOCATION_UPDATED)
+        return "location_updated"
+
+    users.update(wa_id, lat=lat_d, lon=lon_d, villageHint=hint, step="awaiting_crop", welcomed=True)
+    reply(wa_id, texts.ASK_CROP)
+    return "asked_crop"
+
+
+def start_transcription(user, msg):
+    wa_id = user["waId"]
+    audio = msg.get("audio") or {}
+    media_format = MEDIA_FORMATS.get((audio.get("mime_type") or "").split(";")[0].strip().lower())
+    if not audio.get("id") or not media_format:
+        reply(wa_id, texts.VOICE_FAILED)
+        return "unsupported_audio"
+    try:
+        data, _ = graph.download_media(audio["id"])
+        job = f"hk-{wa_id}-{int(time.time() * 1000)}"
+        bucket = os.environ["AUDIO_BUCKET"]
+        key = f"whatsapp-in/{job}.{media_format}"
+        _s3_client().put_object(Bucket=bucket, Key=key, Body=data,
+                                ContentType=audio.get("mime_type") or "audio/ogg")
+        _transcribe_client().start_transcription_job(
+            TranscriptionJobName=job,
+            LanguageCode="hi-IN",
+            MediaFormat=media_format,
+            Media={"MediaFileUri": f"s3://{bucket}/{key}"},
+            OutputBucketName=bucket,
+            OutputKey=f"transcripts/{job}.json",
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("could not start transcription for a voice note")
+        reply(wa_id, texts.VOICE_FAILED)
+        return "voice_failed"
+    users.update(wa_id, pendingJob=job)
+    reply(wa_id, texts.LISTENING)
+    logger.info("transcription started job=%s", job)
+    return "transcribing"
+
+
+def complete(wa_id, said, typed=False):
+    """Finish sign-up (or change the crop) from transcribed or typed text."""
+    user = users.get(wa_id) or {"waId": wa_id}
+    crop = crops.find_crop(said)
+    if not crop:
+        reply(wa_id, texts.crop_not_understood(said if not typed or len(said) > 2 else ""))
+        return "crop_not_understood"
+    if user.get("lat") is None or user.get("lon") is None:
+        users.update(wa_id, step="awaiting_location")
+        reply(wa_id, texts.ASK_LOCATION_AGAIN)
+        return "asked_location"
+
+    village = crops.display_village(crops.find_village(said) or user.get("village")
+                                    or user.get("villageHint") or "")
+    farm_id = user.get("farmId")
+    lat, lon = Decimal(str(user["lat"])), Decimal(str(user["lon"]))
+    if farm_id:
+        farms_table().update_item(
+            Key={"farmId": farm_id},
+            UpdateExpression="SET crop = :c, village = :v, lat = :a, lon = :o",
+            ExpressionAttributeValues={":c": crop, ":v": village, ":a": lat, ":o": lon},
+        )
+    else:
+        farm_id = str(uuid.uuid4())
+        farms_table().put_item(Item={
+            "farmId": farm_id,
+            "name": (user.get("name") or "किसान")[:60],
+            "village": village,
+            "crop": crop,
+            "lat": lat,
+            "lon": lon,
+            "createdAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "channel": "whatsapp",
+            "waId": wa_id,  # never returned by GET /farms
+        })
+    users.update(wa_id, step="registered", farmId=farm_id, crop=crop, village=village, pendingJob="")
+    reply(wa_id, texts.registered(crops.crop_hi(crop), village))
+    logger.info("whatsapp farm saved farmId=%s crop=%s", farm_id, crop)
+    return "registered"
+
+
+def send_latest_or_status(user, now=None):
+    """A registered farmer wrote again: resend tonight's alert if there is one."""
+    wa_id, farm_id = user["waId"], user.get("farmId")
+    today = datetime.fromtimestamp(now if now is not None else time.time(), IST).date().isoformat()
+    if farm_id and not user.get("optedOut"):
+        items = alerts_table().query(KeyConditionExpression=Key("farmId").eq(farm_id),
+                                     ScanIndexForward=False, Limit=1).get("Items", [])
+        alert = to_plain(items[0]) if items else None
+        farm = to_plain(farms_table().get_item(Key={"farmId": farm_id}).get("Item") or {})
+        if alert and alert.get("date") == today and alert.get("level") in ("risk", "severe") and farm:
+            status = deliver.send_alert(wa_id, {**farm, **alert}, alert.get("audioKey"), user, now=now)
+            return f"alert_{status}"
+    reply(wa_id, texts.status(crops.crop_hi(user.get("crop", "")), user.get("village", "")))
+    return "status"
+
+
+_JOB_RE = re.compile(r"^hk-(\d{6,20})-\d+$")
+
+
+def wa_id_from_job(job_name):
+    match = _JOB_RE.match(job_name or "")
+    return match.group(1) if match else None

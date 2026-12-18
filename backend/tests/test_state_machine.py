@@ -19,7 +19,7 @@ def test_map_concurrency_and_item_flow():
     while state:
         order.append(state)
         state = STEPS[state].get("Next")
-    assert order == ["Forecast", "Advice", "Voice", "SaveAlert"]
+    assert order == ["Forecast", "Advice", "Voice", "NotifyWhatsApp", "SaveAlert"]
 
 
 def test_every_processing_task_retries_twice_with_backoff_and_catches():
@@ -28,7 +28,9 @@ def test_every_processing_task_retries_twice_with_backoff_and_catches():
         retry = step["Retry"][0]
         assert retry["MaxAttempts"] == 2 and retry["BackoffRate"] > 1 and "States.ALL" in retry["ErrorEquals"]
         catch = step["Catch"][0]
-        assert catch["Next"] == "LogFailure" and "States.ALL" in catch["ErrorEquals"]
+        assert "States.ALL" in catch["ErrorEquals"]
+        expected = "NotifyWhatsApp" if name == "Voice" else "LogFailure"
+        assert catch["Next"] == expected
     assert STEPS["LogFailure"]["End"] is True and STEPS["SaveAlert"]["End"] is True
 
 
@@ -38,4 +40,18 @@ def test_all_next_targets_exist_and_placeholders_are_known():
         assert all(t in STEPS for t in targets if t)
     placeholders = set(__import__("re").findall(r"\$\{(\w+)\}", json.dumps(ASL)))
     assert placeholders == {"LoadFarmsFunctionArn", "ForecastFunctionArn", "AdviceFunctionArn",
-                            "VoiceFunctionArn", "SaveAlertFunctionArn", "LogFailureFunctionArn"}
+                            "VoiceFunctionArn", "SaveAlertFunctionArn", "LogFailureFunctionArn",
+                            "NotifyWhatsAppFunctionArn"}
+
+
+def test_voice_failure_keeps_the_text_alert_without_audio():
+    catch = STEPS["Voice"]["Catch"][0]
+    assert "$states.input" in catch["Output"] and "'audioKey': ''" in catch["Output"]
+
+
+def test_whatsapp_step_never_retries_and_never_blocks_save():
+    step = STEPS["NotifyWhatsApp"]
+    assert "Retry" not in step  # a retry could message the farmer twice
+    catch = step["Catch"][0]
+    assert catch["Next"] == "SaveAlert" and catch["Output"] == "{% $states.input %}"
+    assert step["Next"] == "SaveAlert"

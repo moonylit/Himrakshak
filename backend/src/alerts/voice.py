@@ -53,6 +53,7 @@ VILLAGE_HI = {
     "hisar": "हिसार",
     "meerut": "मेरठ",
     "sikar": "सीकर",
+    "kullu": "कुल्लू",
 }
 
 
@@ -78,6 +79,8 @@ def _clean(text, limit=60):
 
 def village_for_speech(village):
     cleaned = _clean(village)
+    if not cleaned:
+        return "आपके इलाके"  # "in your area": WhatsApp farms may have no village name
     return VILLAGE_HI.get(cleaned.lower(), cleaned)
 
 

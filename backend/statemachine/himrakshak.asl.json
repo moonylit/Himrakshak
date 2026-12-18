@@ -115,8 +115,28 @@
                 "ErrorEquals": [
                   "States.ALL"
                 ],
-                "Next": "LogFailure",
-                "Output": "{% {'farmId': $states.input.farmId, 'error': $states.errorOutput} %}"
+                "Next": "NotifyWhatsApp",
+                "Output": "{% $merge([$states.input, {'audioKey': ''}]) %}"
+              }
+            ],
+            "Next": "NotifyWhatsApp"
+          },
+          "NotifyWhatsApp": {
+            "Type": "Task",
+            "Comment": "Never retried, so a farmer is not messaged twice. Never blocks SaveAlert.",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Arguments": {
+              "FunctionName": "${NotifyWhatsAppFunctionArn}",
+              "Payload": "{% $states.input %}"
+            },
+            "Output": "{% $states.result.Payload %}",
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "Next": "SaveAlert",
+                "Output": "{% $states.input %}"
               }
             ],
             "Next": "SaveAlert"
