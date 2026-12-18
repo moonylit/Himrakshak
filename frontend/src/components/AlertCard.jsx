@@ -3,6 +3,10 @@ import { getAlerts } from '../api'
 
 // Risk colours from ROADMAP section 4.
 export const LEVEL_COLOURS = { severe: '#D32F2F', risk: '#F9A825', safe: '#2E7D32' }
+const SOURCE_LABELS = {
+  advisory: 'Crop advice from ICAR and IMD frost advisories',
+  bedrock: 'Written by Amazon Bedrock',
+}
 const LEVEL_LABELS = { severe: 'Severe frost / भारी पाला', risk: 'Frost risk / पाले का खतरा', safe: 'Safe / सुरक्षित' }
 
 const styles = {
@@ -19,7 +23,7 @@ const styles = {
 
 /**
  * Shows the latest alert for a farm. Fetches through api.js.
- * Props: farm ({ farmId, name, village }), refreshKey (change it to reload).
+ * Props: farm ({ farmId, name, village, crop }), refreshKey (change it to reload).
  */
 export default function AlertCard({ farm, refreshKey = 0 }) {
   const [alert, setAlert] = useState(null)
@@ -39,7 +43,7 @@ export default function AlertCard({ farm, refreshKey = 0 }) {
     return () => { cancelled = true }
   }, [farmId, refreshKey])
 
-  const heading = farm ? `${farm.name || 'Farm'}${farm.village ? ` · ${farm.village}` : ''}` : 'Alert'
+  const heading = farm ? [farm.name || 'Farm', farm.village, farm.crop].filter(Boolean).join(' · ') : 'Alert'
 
   let content
   if (!farmId) content = <p style={styles.muted}>Select a farm to see its alert.</p>
@@ -59,7 +63,7 @@ export default function AlertCard({ farm, refreshKey = 0 }) {
         </ol>
         {alert.audioUrl && <audio controls preload="none" src={alert.audioUrl} style={styles.audio} />}
         <p style={styles.meta}>
-          {alert.date} · {alert.source === 'bedrock' ? 'Written by Amazon Bedrock' : 'Standard advice (fallback)'}
+          {alert.date} · {SOURCE_LABELS[alert.source] || 'Standard advice (fallback)'}
         </p>
       </>
     )

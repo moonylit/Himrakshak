@@ -67,7 +67,8 @@ def test_three_farms_flow_through_all_steps(monkeypatch):
     assert [farms_after[k]["lastLevel"] for k in ("cold", "chilly", "warm")] == ["severe", "risk", "safe"]
     alerts = {a["farmId"]: a for a in ddb.Table("Alerts").scan()["Items"]}
     assert alerts["cold"]["audioKey"] == "audio/cold/2026-12-17.mp3" and len(alerts["cold"]["textHi"]) == 3
-    assert alerts["chilly"]["source"] == "fallback"
+    assert alerts["chilly"]["source"] == "advisory"  # potato: the ICAR/IMD advisory lines
+    assert alerts["chilly"]["textHi"][0].startswith("आज शाम आलू")
     assert alerts["warm"]["audioKey"] == "" and len(alerts["warm"]["textHi"]) == 1
     keys = [o["Key"] for o in s3.list_objects_v2(Bucket="himrakshak-audio-123456789012")["Contents"]]
     assert sorted(keys) == ["audio/chilly/2026-12-17.mp3", "audio/cold/2026-12-17.mp3"]

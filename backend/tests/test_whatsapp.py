@@ -15,8 +15,8 @@ from moto import mock_aws
 
 from alerts import notify_whatsapp
 from common import db
-from whatsapp import (config, crops, deliver, flow, graph, parse, pictures, signature, transcribed, users,
-                      webhook)
+from whatsapp import (config, crops, deliver, flow, graph, parse, pictures, signature, spoken, transcribed,
+                      users, webhook)
 
 BUCKET = "himrakshak-audio-123456789012"
 PHONE = "919812345678"
@@ -149,6 +149,7 @@ def wa(monkeypatch):
     monkeypatch.setattr(transcribed, "_transcribe", tr)
     rec.polly, rec.transcribe = polly, tr
     monkeypatch.setattr(pictures, "_media", {})
+    monkeypatch.setattr(spoken, "_media", {})
     return rec
 
 
@@ -231,6 +232,69 @@ def test_24_hour_window_has_a_safety_margin():
 
 
 # --- sign-up conversation -------------------------------------------------------------
+
+def kinds(rec):
+    return [s[0] for s in rec.sent]
+
+
+def test_every_sign_up_question_comes_as_a_hindi_voice_note_first(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert kinds(wa) == ["audio", "location_request"]
+    flow.handle(location_msg("m2"), now=NOW)
+    assert kinds(wa)[2:4] == ["audio", "text"]  # then the crop pictures
+    flow.handle(text_msg("aloo", "m3"), now=NOW)
+    assert kinds(wa)[-2:] == ["audio", "text"]
+    assert kinds(wa).count("audio") == 3
+    assert all(s[3] is True for s in wa.sent if s[0] == "audio")  # real voice notes
+    spoken_texts = [c["Text"] for c in wa.polly.calls]
+    assert spoken_texts[:2] == [spoken.SCRIPTS["welcome"], spoken.SCRIPTS["ask_crop"]]
+    assert "आलू" in spoken_texts[2] and "कुल्लू" in spoken_texts[2]  # village spoken in Hindi
+    assert all(c["OutputFormat"] == "ogg_opus" and c["VoiceId"] == "Kajal" for c in wa.polly.calls)
+
+
+def test_the_same_question_is_uploaded_once_and_reused(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(text_msg("hello", "m2"), now=NOW)
+    flow.handle(text_msg("aloo", "m3"), now=NOW)  # still no location: asked again
+    oggs = [u for u in wa.uploads if u[0] == "audio/ogg"]  # pictures are image/jpeg
+    assert len(oggs) == 2  # welcome once, "send the location" once
+    assert len(wa.polly.calls) == 2
+    assert kinds(wa) == ["audio", "location_request"] * 3
+
+
+def test_cached_voice_notes_expire_after_a_day(aws, wa):
+    assert spoken.say(PHONE, "पहले लोकेशन भेजिए।", now=NOW)
+    assert spoken.say(PHONE, "पहले लोकेशन भेजिए।", now=NOW + spoken.MEDIA_TTL_SECONDS + 1)
+    assert len(wa.uploads) == 2
+
+
+@pytest.mark.parametrize("break_it", ["polly", "upload"])
+def test_questions_still_go_as_text_when_the_voice_note_fails(aws, wa, break_it):
+    if break_it == "polly":
+        wa.polly.fail = True
+    else:
+        wa.fail_upload_mime.add("audio/ogg")
+    assert sign_up(wa) == "registered"
+    assert "audio" not in kinds(wa) and kinds(wa)[0] == "location_request"
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "potato"
+
+
+def test_wrong_answers_are_spoken_too(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(location_msg("m2", lat=51.5, lon=-0.12), now=NOW) == "outside_india"
+    flow.handle(location_msg("m3"), now=NOW)
+    assert flow.handle(text_msg("kuch nahi pata", "m4"), now=NOW) == "crop_not_understood"
+    spoken_texts = [c["Text"] for c in wa.polly.calls]
+    assert spoken.SCRIPTS["outside_india"] in spoken_texts
+    assert spoken_texts[-1] == spoken.SCRIPTS["crop_not_understood"]
+
+
+def test_spoken_scripts_are_short_and_have_nothing_unreadable():
+    lines = list(spoken.SCRIPTS.values()) + [spoken.registered_script("किन्नू / नींबू", "Moga")]
+    for line in lines:
+        assert len(line) < 220
+        assert not any(ch in line for ch in "📎🎤/*_#\"")
+    assert "किन्नू या नींबू" in lines[-1] and "मोगा" in lines[-1]
 
 def test_sign_up_by_location_then_typed_crop_saves_a_farm(aws, wa):
     ddb, _ = aws
@@ -554,7 +618,7 @@ def test_asking_again_and_outside_india_also_use_the_button(aws, wa):
 def test_location_button_falls_back_to_text_when_whatsapp_refuses_it(aws, wa):
     wa.fail_interactive.add("location")
     assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
-    assert wa.kinds() == ["text"]
+    assert wa.kinds() == ["audio", "text"]  # the voice note, then the old text
     assert "📎 दबाएँ → Location" in wa.texts()[-1]
 
 
@@ -590,7 +654,7 @@ def test_location_is_followed_by_a_picture_card_per_crop_and_a_list(aws, wa):
                                            "crop:peas", "crop:tomato", "crop:vegetables"]
     assert all(c[4] for c in cards)  # every card has its picture
     assert all(len(c[3]) == 1 and len(c[3][0][1]) <= 20 for c in cards)
-    assert [u[0] for u in wa.uploads] == ["image/jpeg"] * 7
+    assert [u[0] for u in wa.uploads if u[0] != "audio/ogg"] == ["image/jpeg"] * 7
     other = [s for s in wa.sent if s[0] == "list"][0]
     assert len(other[4]) <= 10 and all(len(title) <= 24 for _, title in other[4])
     assert ("crop:lentil", "मसूर") in other[4]

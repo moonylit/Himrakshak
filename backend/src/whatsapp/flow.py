@@ -9,6 +9,7 @@
 4. Later messages         -> today's alert again if there is one (this reopens
                              WhatsApp's 24-hour window), else a status line
 STOP / START turn alerts off and on.
+Every sign-up question also comes as a Hindi voice note first (spoken.py).
 """
 import logging
 import os
@@ -23,7 +24,7 @@ from boto3.dynamodb.conditions import Key
 
 from common.db import alerts_table, farms_table, to_plain
 from farms.validation import LAT_RANGE, LON_RANGE
-from whatsapp import crops, deliver, graph, pictures, texts, users
+from whatsapp import crops, deliver, graph, pictures, spoken, texts, users
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -61,8 +62,10 @@ def reply(wa_id, text):
         logger.warning("reply to farmer failed: %s", exc)
 
 
-def ask_location(wa_id, body, fallback_text):
-    """Ask for the farm's location with WhatsApp's one-tap button; plain text if that fails."""
+def ask_location(wa_id, body, fallback_text, script="ask_location"):
+    """Ask for the farm's location: a Hindi voice note, then WhatsApp's one-tap
+    button (plain text if the button fails)."""
+    spoken.say(wa_id, spoken.SCRIPTS[script])
     try:
         graph.send_location_request(wa_id, body)
     except graph.GraphError as exc:
@@ -100,7 +103,7 @@ def handle(msg, now=None):
             ask_location(wa_id, texts.ASK_LOCATION_AGAIN, texts.ASK_LOCATION_AGAIN_TEXT)
         else:
             name = user.get("name", "")
-            ask_location(wa_id, texts.welcome(name), texts.welcome(name, button=False))
+            ask_location(wa_id, texts.welcome(name), texts.welcome(name, button=False), "welcome")
         users.update(wa_id, welcomed=True)
         return "asked_location"
     if kind == "audio":
@@ -141,7 +144,7 @@ def handle_location(user, location):
         ask_location(wa_id, texts.ASK_LOCATION_AGAIN, texts.ASK_LOCATION_AGAIN_TEXT)
         return "bad_location"
     if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
-        ask_location(wa_id, texts.OUTSIDE_INDIA, texts.OUTSIDE_INDIA)
+        ask_location(wa_id, texts.OUTSIDE_INDIA, texts.OUTSIDE_INDIA, "outside_india")
         return "outside_india"
 
     lat_d, lon_d = Decimal(str(round(lat, 4))), Decimal(str(round(lon, 4)))
@@ -162,7 +165,9 @@ def handle_location(user, location):
 
 
 def ask_crop(wa_id):
-    """Crop picture buttons; the old text question if none of them could be sent."""
+    """A Hindi voice note, then the crop picture buttons; the old text question
+    if none of them could be sent."""
+    spoken.say(wa_id, spoken.SCRIPTS["ask_crop"])
     reply(wa_id, texts.ASK_CROP)
     if not pictures.send_crop_cards(wa_id):
         reply(wa_id, texts.ASK_CROP_TEXT)
@@ -205,6 +210,7 @@ def complete(wa_id, said, typed=False, crop=None):
     user = users.get(wa_id) or {"waId": wa_id}
     crop = crop or crops.find_crop(said)
     if not crop:
+        spoken.say(wa_id, spoken.SCRIPTS["crop_not_understood"])
         reply(wa_id, texts.crop_not_understood(said if not typed or len(said) > 2 else ""))
         return "crop_not_understood"
     if user.get("lat") is None or user.get("lon") is None:
@@ -236,6 +242,7 @@ def complete(wa_id, said, typed=False, crop=None):
             "waId": wa_id,  # never returned by GET /farms
         })
     users.update(wa_id, step="registered", farmId=farm_id, crop=crop, village=village, pendingJob="")
+    spoken.say(wa_id, spoken.registered_script(crops.crop_hi(crop), village))
     reply(wa_id, texts.registered(crops.crop_hi(crop), village))
     logger.info("whatsapp farm saved farmId=%s crop=%s", farm_id, crop)
     return "registered"
