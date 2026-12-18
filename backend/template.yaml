@@ -37,14 +37,18 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: prod
-      CorsConfiguration:
-        AllowOrigins: !If
-          - HasAppOrigin
-          - [http://localhost:5173, !Ref AppOrigin]
-          - [http://localhost:5173]
-        AllowMethods: [GET, POST, OPTIONS]
-        AllowHeaders: [Content-Type]
-        MaxAge: 600
+      # The !If wraps the whole block: SAM drops the CORS settings when the
+      # condition sits inside AllowOrigins, which leaves POST preflights at 404.
+      CorsConfiguration: !If
+        - HasAppOrigin
+        - AllowOrigins: [http://localhost:5173, !Ref AppOrigin]
+          AllowMethods: [GET, POST, OPTIONS]
+          AllowHeaders: [Content-Type]
+          MaxAge: 600
+        - AllowOrigins: [http://localhost:5173]
+          AllowMethods: [GET, POST, OPTIONS]
+          AllowHeaders: [Content-Type]
+          MaxAge: 600
 
   # ===== FARMS (P2) =====
   FarmsTable:
