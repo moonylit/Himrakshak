@@ -1,9 +1,9 @@
 """The farmer's WhatsApp conversation.
 
 1. Any first message      -> welcome, with WhatsApp's one-tap "Send location" button
-2. Location pin           -> saved, ask for the crop (and village) by voice note
-3. Voice note             -> Amazon Transcribe (hi-IN) job; transcribed.py finishes it
-   (or a typed crop name) -> farm saved in Farms; the evening run now covers it
+2. Location pin           -> saved, crop picture buttons (pictures.py)
+3. Tap on a crop picture  -> farm saved in Farms; the evening run now covers it
+   (or a typed crop name, or a voice note: Amazon Transcribe (hi-IN), then transcribed.py)
 4. Later messages         -> today's alert again if there is one (this reopens
                              WhatsApp's 24-hour window), else a status line
 STOP / START turn alerts off and on.
@@ -21,7 +21,7 @@ from boto3.dynamodb.conditions import Key
 
 from common.db import alerts_table, farms_table, to_plain
 from farms.validation import LAT_RANGE, LON_RANGE
-from whatsapp import crops, deliver, graph, texts, users
+from whatsapp import crops, deliver, graph, pictures, texts, users
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -103,6 +103,12 @@ def handle(msg, now=None):
         return "asked_location"
     if kind == "audio":
         return start_transcription(user, msg)
+    chosen = pictures.crop_from_choice(msg.get("choice")) if kind == "interactive" else None
+    if chosen:  # a tap on a crop picture or list row
+        return complete(wa_id, msg.get("text") or "", typed=True, crop=chosen)
+    if kind == "interactive" and msg.get("choice") == pictures.OTHER_CHOICE:
+        reply(wa_id, texts.ASK_OTHER_CROP)
+        return "asked_other_crop"
     if step == "awaiting_crop":
         return complete(wa_id, msg.get("text") or "", typed=True)
     # registered
@@ -145,8 +151,15 @@ def handle_location(user, location):
         return "location_updated"
 
     users.update(wa_id, lat=lat_d, lon=lon_d, villageHint=hint, step="awaiting_crop", welcomed=True)
-    reply(wa_id, texts.ASK_CROP)
+    ask_crop(wa_id)
     return "asked_crop"
+
+
+def ask_crop(wa_id):
+    """Crop picture buttons; the old text question if none of them could be sent."""
+    reply(wa_id, texts.ASK_CROP)
+    if not pictures.send_crop_cards(wa_id):
+        reply(wa_id, texts.ASK_CROP_TEXT)
 
 
 def start_transcription(user, msg):
@@ -181,10 +194,10 @@ def start_transcription(user, msg):
     return "transcribing"
 
 
-def complete(wa_id, said, typed=False):
-    """Finish sign-up (or change the crop) from transcribed or typed text."""
+def complete(wa_id, said, typed=False, crop=None):
+    """Finish sign-up (or change the crop) from a tapped crop, or transcribed or typed text."""
     user = users.get(wa_id) or {"waId": wa_id}
-    crop = crops.find_crop(said)
+    crop = crop or crops.find_crop(said)
     if not crop:
         reply(wa_id, texts.crop_not_understood(said if not typed or len(said) > 2 else ""))
         return "crop_not_understood"

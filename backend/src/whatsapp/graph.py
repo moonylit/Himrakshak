@@ -93,6 +93,33 @@ def send_location_request(to, body):
     }})
 
 
+def send_buttons(to, body, buttons, image_id=None):
+    """Up to 3 reply buttons, optionally under a picture. buttons: [(id, title), ...]."""
+    interactive = {
+        "type": "button",
+        "body": {"text": body[:1024]},
+        "action": {"buttons": [
+            {"type": "reply", "reply": {"id": bid[:256], "title": title[:20]}}
+            for bid, title in buttons[:3]
+        ]},
+    }
+    if image_id:
+        interactive["header"] = {"type": "image", "image": {"id": image_id}}
+    return _send(to, {"type": "interactive", "interactive": interactive})
+
+
+def send_list(to, body, button, rows, section_title=""):
+    """A list the farmer opens with one button. rows: [(id, title), ...], at most 10."""
+    section = {"rows": [{"id": rid[:200], "title": title[:24]} for rid, title in rows[:10]]}
+    if section_title:
+        section["title"] = section_title[:24]
+    return _send(to, {"type": "interactive", "interactive": {
+        "type": "list",
+        "body": {"text": body[:4096]},
+        "action": {"button": button[:20], "sections": [section]},
+    }})
+
+
 def mark_read(message_id):
     _post_json(f"{config.phone_number_id()}/messages",
                {"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
