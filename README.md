@@ -150,12 +150,14 @@ In the Amazon Location console (Mumbai), create an **API key** with **Maps** per
    sam deploy --parameter-overrides AppOrigin=https://main.<app-id>.amplifyapp.com
    ```
 
+   Later deploys keep this `AppOrigin`. If you update the stack in the CloudFormation console instead, keep **Use existing value** for `AppOrigin`.
+
 ### 4. WhatsApp (optional)
 
 The stack deploys without WhatsApp set up, and the website works either way.
 
 1. In Meta's developer site, create an app with the **Connect with customers through WhatsApp** use case and add the test phone numbers that may receive messages.
-2. Set the **Phone number ID** (not a secret) in `backend/samconfig.toml` under `parameter_overrides`, then `sam deploy`.
+2. The stack's `WhatsAppPhoneNumberId` parameter defaults to our test number's ID (not a secret). For another number, set that parameter when you deploy.
 3. Put the three secrets in SSM Parameter Store as SecureString. They never go in Git:
 
    ```bash

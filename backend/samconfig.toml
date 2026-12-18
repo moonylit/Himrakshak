@@ -18,8 +18,6 @@ resolve_s3 = true
 s3_prefix = "himrakshak"
 confirm_changeset = false
 fail_on_empty_changeset = false
-# Not a secret: the WhatsApp test number's ID from Meta. Tokens live in SSM.
-parameter_overrides = "WhatsAppPhoneNumberId=1551703414696517"
 
 [default.sync.parameters]
 watch = true

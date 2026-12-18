@@ -21,10 +21,14 @@ Parameters:
   # --- WhatsApp (non-secret settings; the secrets live in SSM, see README) ---
   WhatsAppPhoneNumberId:
     Type: String
-    Default: ''
+    # Not a secret: the ID of Meta's test number. It is the default so that any
+    # deploy (SAM CLI or the CloudFormation console) keeps WhatsApp on, even one
+    # that overrides other parameters. The access token lives in SSM.
+    Default: '1551703414696517'
+    AllowedPattern: '^[0-9]*$'
     Description: >-
-      Phone number ID from Meta's WhatsApp API Setup page. Leave empty to keep
-      WhatsApp off; the website flow works either way.
+      Phone number ID from Meta's WhatsApp API Setup page. Set it to an empty
+      value to turn WhatsApp off; the website flow works either way.
   WhatsAppSsmPrefix:
     Type: String
     Default: /himrakshak/whatsapp

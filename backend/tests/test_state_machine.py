@@ -47,11 +47,13 @@ def test_all_next_targets_exist_and_placeholders_are_known():
 def test_voice_failure_keeps_the_text_alert_without_audio():
     catch = STEPS["Voice"]["Catch"][0]
     assert "$states.input" in catch["Output"] and "'audioKey': ''" in catch["Output"]
+    assert "'voiceError': $states.errorOutput.Error" in catch["Output"]  # visible in the run history
 
 
 def test_whatsapp_step_never_retries_and_never_blocks_save():
     step = STEPS["NotifyWhatsApp"]
-    assert "Retry" not in step  # a retry could message the farmer twice
+    # Only a throttled invoke is retried: the function never ran, so no double message.
+    assert [r["ErrorEquals"] for r in step["Retry"]] == [["Lambda.TooManyRequestsException"]]
     catch = step["Catch"][0]
     assert catch["Next"] == "SaveAlert" and catch["Output"] == "{% $states.input %}"
     assert step["Next"] == "SaveAlert"

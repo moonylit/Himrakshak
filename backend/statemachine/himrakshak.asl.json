@@ -116,20 +116,30 @@
                   "States.ALL"
                 ],
                 "Next": "NotifyWhatsApp",
-                "Output": "{% $merge([$states.input, {'audioKey': ''}]) %}"
+                "Output": "{% $merge([$states.input, {'audioKey': '', 'voiceError': $states.errorOutput.Error}]) %}"
               }
             ],
             "Next": "NotifyWhatsApp"
           },
           "NotifyWhatsApp": {
             "Type": "Task",
-            "Comment": "Never retried, so a farmer is not messaged twice. Never blocks SaveAlert.",
+            "Comment": "Retried only when Lambda throttled the call (the function never ran), so a farmer is never messaged twice. Never blocks SaveAlert.",
             "Resource": "arn:aws:states:::lambda:invoke",
             "Arguments": {
               "FunctionName": "${NotifyWhatsAppFunctionArn}",
               "Payload": "{% $states.input %}"
             },
             "Output": "{% $states.result.Payload %}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
             "Catch": [
               {
                 "ErrorEquals": [
