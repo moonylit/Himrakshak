@@ -45,6 +45,8 @@ A farmer without the app can sign up and get alerts on WhatsApp (Meta's WhatsApp
 3. The farm joins the same `Farms` table and the same 6 PM run, and shows on the map like any other.
 4. On a red or amber night, the farmer gets the Hindi tips as a message plus a **WhatsApp voice note** in Kajal's voice (Polly, OGG/Opus). If that voice note can't be made, the saved MP3 is sent; if neither works, the text still goes.
 
+Every question in that sign-up, and the "farm saved" reply, also comes first as a short **Hindi voice note** in Kajal's voice, so a farmer who can't read can just press play. The text still goes under it, and if the voice note can't be made the text goes alone. Each fixed question is made by Polly and uploaded to WhatsApp once, then reused for a day.
+
 **STOP** turns alerts off and **START** turns them back on. Any new message from a registered farmer resends tonight's alert.
 
 **WhatsApp's 24-hour rule.** WhatsApp lets a business send free-form messages only within 24 hours of the farmer's last message. Outside that window Himrakshak sends nothing, unless a Meta-approved message template is set in the `WhatsAppAlertTemplate` parameter (empty by default). So today a farmer gets the evening alert if they wrote in the last 24 hours. Getting a template approved, and moving from Meta's test number to a real one, are the next steps before this could serve farmers at scale.

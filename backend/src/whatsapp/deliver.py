@@ -39,13 +39,17 @@ def temp_text(min_temp_c):
     return f"{value:g}"
 
 
-def _voice_note(farm):
-    """Kajal reading the alert, as OGG/Opus (what WhatsApp needs for a voice note)."""
+def speak(text):
+    """Kajal reading Hindi text, as OGG/Opus (what WhatsApp needs for a voice note)."""
     response = _polly_client().synthesize_speech(
         Engine=ENGINE, VoiceId=VOICE_ID, LanguageCode=LANGUAGE_CODE,
-        OutputFormat="ogg_opus", SampleRate="48000", Text=build_narration(farm),
+        OutputFormat="ogg_opus", SampleRate="48000", Text=text,
     )
     return response["AudioStream"].read()
+
+
+def _voice_note(farm):
+    return speak(build_narration(farm))
 
 
 def _send_voice(wa_id, farm, audio_key):

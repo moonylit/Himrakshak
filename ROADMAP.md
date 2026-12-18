@@ -433,7 +433,7 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - **Done when:** Meta shows the webhook as verified, and `messages` is subscribed.
 
 ### 9.6 Rohan with Ayaan: phone tests and video shots
-- [ ] From your phone, send "hi" to the test number. You get a Hindi welcome asking for the location.
+- [ ] From your phone, send "hi" to the test number. You get a Hindi voice note, then the Hindi welcome asking for the location. Each later question also comes as a voice note first.
 - [ ] Share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
 - [ ] Send a voice note: "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard, and the farm appears on the website map.
 - [ ] Press **Run now** on the website. Within about a minute, WhatsApp shows the Hindi tips and Kajal's voice note.

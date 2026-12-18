@@ -15,7 +15,7 @@ from moto import mock_aws
 
 from alerts import notify_whatsapp
 from common import db
-from whatsapp import config, crops, deliver, flow, graph, parse, signature, transcribed, users, webhook
+from whatsapp import config, crops, deliver, flow, graph, parse, signature, spoken, transcribed, users, webhook
 
 BUCKET = "himrakshak-audio-123456789012"
 PHONE = "919812345678"
@@ -122,6 +122,7 @@ def wa(monkeypatch):
     monkeypatch.setattr(flow, "_transcribe", tr)
     monkeypatch.setattr(transcribed, "_transcribe", tr)
     rec.polly, rec.transcribe = polly, tr
+    monkeypatch.setattr(spoken, "_media", {})
     return rec
 
 
@@ -200,6 +201,67 @@ def test_24_hour_window_has_a_safety_margin():
 
 
 # --- sign-up conversation -------------------------------------------------------------
+
+def kinds(rec):
+    return [s[0] for s in rec.sent]
+
+
+def test_every_sign_up_question_comes_as_a_hindi_voice_note_first(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert kinds(wa) == ["audio", "text"]
+    flow.handle(location_msg("m2"), now=NOW)
+    flow.handle(text_msg("aloo", "m3"), now=NOW)
+    assert kinds(wa) == ["audio", "text"] * 3
+    assert all(s[3] is True for s in wa.sent if s[0] == "audio")  # real voice notes
+    spoken_texts = [c["Text"] for c in wa.polly.calls]
+    assert spoken_texts[:2] == [spoken.SCRIPTS["welcome"], spoken.SCRIPTS["ask_crop"]]
+    assert "आलू" in spoken_texts[2] and "कुल्लू" in spoken_texts[2]  # village spoken in Hindi
+    assert all(c["OutputFormat"] == "ogg_opus" and c["VoiceId"] == "Kajal" for c in wa.polly.calls)
+
+
+def test_the_same_question_is_uploaded_once_and_reused(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(text_msg("hello", "m2"), now=NOW)
+    flow.handle(text_msg("aloo", "m3"), now=NOW)  # still no location: asked again
+    oggs = [u for u in wa.uploads if u[0] == "audio/ogg"]
+    assert len(oggs) == 2  # welcome once, "send the location" once
+    assert len(wa.polly.calls) == 2
+    assert kinds(wa) == ["audio", "text"] * 3
+
+
+def test_cached_voice_notes_expire_after_a_day(aws, wa):
+    assert spoken.say(PHONE, "पहले लोकेशन भेजिए।", now=NOW)
+    assert spoken.say(PHONE, "पहले लोकेशन भेजिए।", now=NOW + spoken.MEDIA_TTL_SECONDS + 1)
+    assert len(wa.uploads) == 2
+
+
+@pytest.mark.parametrize("break_it", ["polly", "upload"])
+def test_questions_still_go_as_text_when_the_voice_note_fails(aws, wa, break_it):
+    if break_it == "polly":
+        wa.polly.fail = True
+    else:
+        wa.fail_upload_mime.add("audio/ogg")
+    assert sign_up(wa) == "registered"
+    assert kinds(wa) == ["text"] * 3
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "potato"
+
+
+def test_wrong_answers_are_spoken_too(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    assert flow.handle(location_msg("m2", lat=51.5, lon=-0.12), now=NOW) == "outside_india"
+    flow.handle(location_msg("m3"), now=NOW)
+    assert flow.handle(text_msg("kuch nahi pata", "m4"), now=NOW) == "crop_not_understood"
+    spoken_texts = [c["Text"] for c in wa.polly.calls]
+    assert spoken.SCRIPTS["outside_india"] in spoken_texts
+    assert spoken_texts[-1] == spoken.SCRIPTS["crop_not_understood"]
+
+
+def test_spoken_scripts_are_short_and_have_nothing_unreadable():
+    lines = list(spoken.SCRIPTS.values()) + [spoken.registered_script("किन्नू / नींबू", "Moga")]
+    for line in lines:
+        assert len(line) < 220
+        assert not any(ch in line for ch in "📎🎤/*_#\"")
+    assert "किन्नू या नींबू" in lines[-1] and "मोगा" in lines[-1]
 
 def test_sign_up_by_location_then_typed_crop_saves_a_farm(aws, wa):
     ddb, _ = aws
