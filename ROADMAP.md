@@ -395,7 +395,7 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 | Phone tests and the WhatsApp shots for the video (9.6) | **Rohan**, with Ayaan |
 | Review the PR, because it adds a Notify step to his state machine and his `ALERT ENGINE` section | **Rohan** |
 | WhatsApp code: webhook, voice-note crop with Transcribe, Notify step, tests, README | **Ayaan** (with Claude), on a branch with a PR |
-| Deploy (`sam build && sam deploy`) once CloudShell opens | **Ayaan**, or Rohan's account as the backup |
+| Deploy (`sam build && sam deploy`) from Ayaan's laptop (AWS CLI + SAM CLI; CloudShell is closed on this account) | **Ayaan**, or Rohan's account as the backup |
 
 ### 9.3 Rohan: Meta setup (today, about 30 minutes)
 - [ ] Go to **developers.facebook.com**, log in with Facebook and register as a developer.
@@ -416,7 +416,7 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 - **Done when:** `hello_world` reached both phones, and the two IDs are in the team chat.
 
 ### 9.4 Rohan: put the secrets into AWS (after the stack is deployed, 5 minutes)
-In **CloudShell, Mumbai (`ap-south-1`)**, on the account we deployed to. `read -s` keeps each value off the screen and out of the shell history:
+In a terminal signed in to the account we deployed to (Ayaan's laptop with the AWS CLI; CloudShell is closed on this account), region Mumbai (`ap-south-1`). `read -s` keeps each value off the screen and out of the shell history:
 ```
 read -s T && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/access-token --value "$T"
 read -s S && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/whatsapp/app-secret --value "$S"

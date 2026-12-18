@@ -35,6 +35,9 @@ For a farm at risk, it writes three short Hindi steps for that farmer's crop and
 - **Add a farm in ten seconds:** tap the field on the map and fill in name, village and crop.
 - **Run now:** start the same pipeline on demand and watch the pins update.
 
+Farmers can also sign up on **WhatsApp**: they share a location pin and say their crop and village in a Hindi voice note, which Amazon Transcribe turns into text. On a red or amber night they get the Hindi tips and a WhatsApp voice note from Polly. WhatsApp only allows free-form messages within 24 hours of the farmer's last message, so outside that window an approved message template is needed; that is the next step.
+<!-- TODO before submit: keep the WhatsApp paragraph only if it was tested live on a phone, and say so. -->
+
 ## Where AWS fits
 
 ```
@@ -50,7 +53,9 @@ React app on Amplify Hosting → API Gateway + Lambda → DynamoDB and S3 presig
 | **AWS Step Functions** | Runs forecast → advice → voice → save for each farm, 5 in parallel, with retries and per-farm error catching |
 | **AWS Lambda** (Python 3.12) | Every pipeline step and every API endpoint |
 | **Amazon Bedrock** (Nova Lite, APAC profile) | Rewrites standard frost tips into 3 simple Hindi lines for the farmer's crop |
-| **Amazon Polly** (neural voice *Kajal*, hi-IN) | Speaks the greeting, village, temperature and tips as an MP3 |
+| **Amazon Polly** (neural voice *Kajal*, hi-IN) | Speaks the greeting, village, temperature and tips as an MP3, and as an OGG voice note for WhatsApp |
+| **Amazon Transcribe** (hi-IN) | Turns a farmer's WhatsApp voice note into text to read the crop and village |
+| **AWS Systems Manager Parameter Store** | Keeps the WhatsApp secrets out of the code |
 | **Amazon S3** | Private voice notes, shared through 1-hour presigned links, deleted after 30 days |
 | **Amazon DynamoDB** | `Farms` and `Alerts` tables, on-demand billing |
 | **Amazon API Gateway** (HTTP API) | The JSON API the app calls |
@@ -78,10 +83,10 @@ Everything runs in Asia Pacific (Mumbai), `ap-south-1`.
 ## Limits and what's next
 
 - The forecast is model data for one point, not a reading from the field, so real frost can differ.
-- Alerts are seen in the web app; they are not yet pushed to the farmer's phone.
+- WhatsApp alerts reach a farmer only within 24 hours of their last message until a message template is approved, and the demo uses Meta's test number.
 - Hindi only, and the advice isn't tuned to growth stage or soil yet.
 
-Next: WhatsApp and phone-call delivery, Punjabi and other languages, agronomist-reviewed advice by crop stage, and alerts for hail and heat.
+Next: an approved WhatsApp template and a real number, phone-call delivery, Punjabi and other languages, agronomist-reviewed advice by crop stage, and alerts for hail and heat.
 
 ---
 
