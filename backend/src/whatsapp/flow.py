@@ -1,8 +1,10 @@
 """The farmer's WhatsApp conversation.
 
 1. Any first message      -> welcome, with WhatsApp's one-tap "Send location" button
-2. Location pin           -> saved, crop picture buttons (pictures.py)
+2. Location pin           -> saved, crop picture buttons and a list of more crops
+                             (pictures.py); its "fruit and more" row opens a second list
 3. Tap on a crop picture  -> farm saved in Farms; the evening run now covers it
+   or list row
    (or a typed crop name, or a voice note: Amazon Transcribe (hi-IN), then transcribed.py)
 4. Later messages         -> today's alert again if there is one (this reopens
                              WhatsApp's 24-hour window), else a status line
@@ -109,6 +111,10 @@ def handle(msg, now=None):
     if kind == "interactive" and msg.get("choice") == pictures.OTHER_CHOICE:
         reply(wa_id, texts.ASK_OTHER_CROP)
         return "asked_other_crop"
+    if kind == "interactive" and msg.get("choice") == pictures.MORE_CHOICE:
+        if not pictures.send_fruit_list(wa_id):
+            reply(wa_id, texts.ASK_OTHER_CROP)
+        return "asked_more_crops"
     if step == "awaiting_crop":
         return complete(wa_id, msg.get("text") or "", typed=True)
     # registered

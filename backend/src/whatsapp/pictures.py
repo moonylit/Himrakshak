@@ -1,8 +1,10 @@
 """Crop picture buttons, so a farmer who can't read picks the crop by its picture.
 
 Each main crop goes out as its own WhatsApp message: the picture on top and one
-button under it. Other crops come in one list. Typing or saying the crop still
-works (flow.py), so nothing here is the only way in.
+button under it. More crops come in a list after them, and its last-but-one row
+opens a second list with fruit orchards and the rest. WhatsApp lets a list hold
+10 rows, so two lists keep every crop one or two taps away. Typing or saying
+the crop still works (flow.py), so nothing here is the only way in.
 
 The pictures ship with the Lambda (images/*.jpg, drawn by
 scripts/draw_crop_pictures.py). Each is uploaded to WhatsApp once per Lambda
@@ -30,13 +32,32 @@ CARDS = [
     ("chickpea", "🌿 चना", "चना (Gram / Chickpea)"),
     ("peas", "🌱 मटर", "मटर (Peas)"),
     ("tomato", "🍅 टमाटर", "टमाटर (Tomato)"),
-    ("vegetables", "🥬 सब्ज़ी", "दूसरी सब्ज़ियाँ: गोभी, बैंगन, मिर्च (Vegetables)"),
+    ("vegetables", "🥬 सब्ज़ी", "दूसरी सब्ज़ियाँ (Vegetables)"),
 ]
 
-# The list's rows (titles <= 24 chars). WhatsApp allows 10 rows, the last is "other".
-OTHER_CROPS = ["cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic",
-               "lentil", "barley", "apple"]
-OTHER_CHOICE = CHOICE_PREFIX + "other"
+OTHER_CHOICE = CHOICE_PREFIX + "other"  # "my crop isn't here": the farmer types or says it
+MORE_CHOICE = CHOICE_PREFIX + "more"    # opens the second list
+OTHER_ROW = (OTHER_CHOICE, "कोई और फ़सल")
+
+# First list, sent after the cards. Each list holds at most 10 rows.
+MORE_LIST = [
+    ("सब्ज़ियाँ", ["cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic"]),
+    ("दाल और अनाज", ["lentil", "barley"]),
+]
+# Second list, opened by the MORE_CHOICE row: fruit orchards and the rest.
+FRUIT_LIST = [
+    ("फल के बाग़", ["banana", "papaya", "mango", "guava", "citrus", "apple"]),
+    ("और", ["rajma", "spinach"]),
+]
+
+
+def _rows(crop_list):
+    return [(choice_id(c), crops.crop_hi(c)) for c in crop_list]
+
+
+def _description(sections):
+    names = [crops.crop_hi(c).split(" /")[0] for _, cs in sections for c in cs]
+    return ", ".join(names)
 
 _media = {}  # crop -> (media_id, uploaded_at)
 
@@ -79,10 +100,29 @@ def send_crop_cards(wa_id):
             sent += 1
         except graph.GraphError as exc:
             logger.warning("crop card failed crop=%s (%s)", crop, exc)
-    rows = [(choice_id(c), crops.crop_hi(c)) for c in OTHER_CROPS] + [(OTHER_CHOICE, "कोई और फ़सल")]
+    sections = [(title, _rows(cs)) for title, cs in MORE_LIST]
+    sections.append(("और", [(MORE_CHOICE, "फल और बाक़ी फ़सलें", _description(FRUIT_LIST)), OTHER_ROW]))
     try:
-        graph.send_list(wa_id, "कोई और फ़सल है? यहाँ से चुनिए।", "दूसरी फ़सल", rows, "फ़सलें")
+        graph.send_list(wa_id, "कोई और फ़सल है? नीचे का बटन दबाकर चुनिए।", "दूसरी फ़सल", sections)
         sent += 1
     except graph.GraphError as exc:
-        logger.warning("other crops list failed (%s)", exc)
+        logger.warning("more crops list failed (%s)", exc)
     return sent
+
+
+def send_fruit_list(wa_id):
+    """The second list: fruit orchards and the remaining crops. True if it went out."""
+    sections = [(title, _rows(cs)) for title, cs in FRUIT_LIST]
+    sections[-1] = (sections[-1][0], sections[-1][1] + [OTHER_ROW])
+    try:
+        graph.send_list(wa_id, "आपकी फ़सल या बाग़ कौन-सा है? नीचे का बटन दबाकर चुनिए।", "फ़सल चुनिए", sections)
+        return True
+    except graph.GraphError as exc:
+        logger.warning("fruit list failed (%s)", exc)
+        return False
+
+
+def all_crops():
+    """Every crop a farmer can pick by tapping, in the order they see them."""
+    return ([c for c, _, _ in CARDS] + [c for _, cs in MORE_LIST for c in cs]
+            + [c for _, cs in FRUIT_LIST for c in cs])

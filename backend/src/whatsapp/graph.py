@@ -108,15 +108,33 @@ def send_buttons(to, body, buttons, image_id=None):
     return _send(to, {"type": "interactive", "interactive": interactive})
 
 
-def send_list(to, body, button, rows, section_title=""):
-    """A list the farmer opens with one button. rows: [(id, title), ...], at most 10."""
-    section = {"rows": [{"id": rid[:200], "title": title[:24]} for rid, title in rows[:10]]}
-    if section_title:
-        section["title"] = section_title[:24]
+def send_list(to, body, button, sections):
+    """A list the farmer opens with one button.
+
+    sections: [(title, rows)], rows: [(id, title)] or [(id, title, description)].
+    WhatsApp allows 10 rows in all, titles of 24 characters and descriptions of 72.
+    """
+    left = 10
+    out = []
+    for title, rows in sections:
+        rows = rows[:left]
+        if not rows:
+            break
+        left -= len(rows)
+        items = []
+        for row in rows:
+            item = {"id": row[0][:200], "title": row[1][:24]}
+            if len(row) > 2 and row[2]:
+                item["description"] = row[2][:72]
+            items.append(item)
+        section = {"rows": items}
+        if title:
+            section["title"] = title[:24]
+        out.append(section)
     return _send(to, {"type": "interactive", "interactive": {
         "type": "list",
         "body": {"text": body[:4096]},
-        "action": {"button": button[:20], "sections": [section]},
+        "action": {"button": button[:20], "sections": out},
     }})
 
 

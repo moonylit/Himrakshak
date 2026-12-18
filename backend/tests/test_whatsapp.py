@@ -53,10 +53,11 @@ class Recorder:
         self.sent.append(("buttons", to, body, list(buttons), image_id))
         return "wamid.btn"
 
-    def send_list(self, to, body, button, rows, section_title=""):
+    def send_list(self, to, body, button, sections):
         if "list" in self.fail_interactive:
             raise graph.GraphError("interactive refused")
-        self.sent.append(("list", to, body, button, list(rows)))
+        rows = [row[:2] for _, section_rows in sections for row in section_rows]
+        self.sent.append(("list", to, body, button, rows, [title for title, _ in sections]))
         return "wamid.list"
 
     def send_template(self, to, name, language, params):
@@ -592,8 +593,39 @@ def test_location_is_followed_by_a_picture_card_per_crop_and_a_list(aws, wa):
     assert [u[0] for u in wa.uploads] == ["image/jpeg"] * 7
     other = [s for s in wa.sent if s[0] == "list"][0]
     assert len(other[4]) <= 10 and all(len(title) <= 24 for _, title in other[4])
-    assert ("crop:lentil", "मसूर") in other[4] and other[4][-1][0] == "crop:other"
+    assert ("crop:lentil", "मसूर") in other[4]
+    assert [r[0] for r in other[4][-2:]] == ["crop:more", "crop:other"]
     assert "तस्वीर" in wa.texts()[-1]
+
+
+def test_more_crops_row_opens_the_fruit_list_and_a_fruit_tap_saves_the_farm(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    assert flow.handle(tap_msg("m3", "crop:more", "फल और बाक़ी फ़सलें"), now=NOW) == "asked_more_crops"
+    fruit = [s for s in wa.sent if s[0] == "list"][-1]
+    assert [r[0] for r in fruit[4]] == ["crop:banana", "crop:papaya", "crop:mango", "crop:guava",
+                                        "crop:citrus", "crop:apple", "crop:rajma", "crop:spinach",
+                                        "crop:other"]
+    assert len(fruit[4]) <= 10 and all(len(t) <= 24 for _, t in fruit[4])
+    assert flow.handle(tap_msg("m4", "crop:papaya", "पपीता"), now=NOW) == "registered"
+    assert aws[0].Table("Farms").scan()["Items"][0]["crop"] == "papaya"
+    assert "पपीता" in wa.texts()[-1]
+
+
+def test_more_crops_row_falls_back_to_asking_the_name(aws, wa):
+    flow.handle(text_msg("hi", "m1"), now=NOW)
+    flow.handle(location_msg("m2"), now=NOW)
+    wa.fail_interactive.add("list")
+    assert flow.handle(tap_msg("m3", "crop:more", "फल"), now=NOW) == "asked_more_crops"
+    assert "लिखकर" in wa.texts()[-1]
+
+
+def test_at_least_fifteen_winter_crops_can_be_picked_by_tapping():
+    tappable = pictures.all_crops()
+    assert len(set(tappable)) == len(tappable) >= 15
+    assert all(c in crops.CROP_WORDS and c in crops.CROP_HI for c in tappable)
+    for fruit in ("banana", "papaya", "mango", "guava", "citrus", "apple"):
+        assert fruit in tappable
 
 
 def test_pictures_are_uploaded_once_and_reused(aws, wa):
@@ -651,21 +683,36 @@ def test_button_and_list_payloads_match_the_cloud_api(monkeypatch):
     monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.append(payload) or {"messages": [{"id": "x"}]})
     monkeypatch.setattr(config, "phone_number_id", lambda: "123")
     graph.send_buttons(PHONE, "आलू", [("crop:potato", "🥔 आलू")], image_id="media-9")
-    graph.send_list(PHONE, "और फ़सलें", "दूसरी फ़सल", [("crop:peas", "मटर")], "फ़सलें")
+    graph.send_list(PHONE, "और फ़सलें", "दूसरी फ़सल",
+                    [("फ़सलें", [("crop:peas", "मटर")]), ("और", [("crop:more", "फल", "केला, आम")])])
     buttons, lst = sent[0]["interactive"], sent[1]["interactive"]
     assert buttons == {"type": "button", "body": {"text": "आलू"},
                        "header": {"type": "image", "image": {"id": "media-9"}},
                        "action": {"buttons": [{"type": "reply", "reply": {"id": "crop:potato", "title": "🥔 आलू"}}]}}
     assert lst == {"type": "list", "body": {"text": "और फ़सलें"},
                    "action": {"button": "दूसरी फ़सल",
-                              "sections": [{"title": "फ़सलें", "rows": [{"id": "crop:peas", "title": "मटर"}]}]}}
+                              "sections": [{"title": "फ़सलें", "rows": [{"id": "crop:peas", "title": "मटर"}]},
+                                           {"title": "और", "rows": [{"id": "crop:more", "title": "फल",
+                                                                     "description": "केला, आम"}]}]}}
+
+
+def test_a_list_never_carries_more_than_ten_rows(monkeypatch):
+    sent = []
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: sent.append(payload) or {"messages": [{"id": "x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    rows = [(f"crop:{i}", str(i)) for i in range(8)]
+    graph.send_list(PHONE, "b", "x", [("a", rows), ("b", rows)])
+    sections = sent[0]["interactive"]["action"]["sections"]
+    assert sum(len(s["rows"]) for s in sections) == 10
 
 
 def test_every_picture_card_has_a_picture_file_and_a_known_crop():
     for crop, title, _ in pictures.CARDS:
         assert crop in crops.CROP_WORDS and len(title) <= 20
         assert (pictures.IMAGES / f"{crop}.jpg").read_bytes()[:3] == b"\xff\xd8\xff"  # JPEG
-    assert len(pictures.OTHER_CROPS) + 1 <= 10  # WhatsApp's row limit, "other" included
+    # WhatsApp's row limit: crops plus the "fruit and more" and "other" rows
+    assert sum(len(cs) for _, cs in pictures.MORE_LIST) + 2 <= 10
+    assert sum(len(cs) for _, cs in pictures.FRUIT_LIST) + 1 <= 10
 
 
 def test_other_crop_row_asks_for_the_name(aws, wa):
