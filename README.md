@@ -66,7 +66,7 @@ Every question in that sign-up, and the "farm saved" reply, also comes first as 
    | above 0°C, up to 2°C | risk | amber | yes |
    | above 2°C | safe | green | no |
 
-4. Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines for that crop. If Bedrock is unavailable, fixed Hindi lines are used instead.
+4. For the 23 winter crops a farmer can pick on WhatsApp, the farm gets **3 crop-specific Hindi lines** taken from published ICAR and IMD frost advisories (see [Where the crop advice comes from](#where-the-crop-advice-comes-from)). For any other crop, Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines, and if Bedrock is unavailable, fixed Hindi lines are used instead.
 5. Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3. If Polly fails, the farm still gets its text alert.
 6. Farmers who signed up on WhatsApp get the alert there (see above).
 7. The app shows each farm's pin colour, the Hindi lines and a player for the voice note.
@@ -95,11 +95,31 @@ Everything runs in **Asia Pacific (Mumbai), `ap-south-1`**.
 ## Built to keep working
 
 - **Advice never goes missing:** Bedrock's output is checked (exactly 3 lines, mostly Devanagari, each under 15 words). If it fails the check, fixed Hindi tips are used, and the alert card says which one the farmer got.
-- **No invented farming advice:** the model only rewrites a fixed list of standard frost practices.
+- **No invented farming advice:** crop advice is copied from published advisories, and the model only rewrites a fixed list of standard frost practices. The alert card says which one the farmer got.
 - **One bad farm doesn't stop the rest:** each step retries twice, then the failure is logged and the other farms finish.
 - **Safe to run twice:** alerts are keyed by farm and date, so a second run replaces that day's alert.
 - **WhatsApp can't break the run:** the WhatsApp step never retries (so no farmer gets a message twice) and never stops the alert being saved. Webhook calls without Meta's signature are refused.
 - **Works on a cheap phone:** the voice note falls back to the phone's own Hindi voice, then to text on screen; the live forecast is one small request cached for 30 minutes.
+
+## Where the crop advice comes from
+
+Each crop group gets 3 Hindi lines (`backend/src/alerts/crop_advice.py`), each under 15 words, starting with what to do this evening. Every line restates a practice these sources give for that crop or kind of crop:
+
+| Crops | What the lines say | Sources |
+|---|---|---|
+| Wheat, barley | Light irrigation this evening, repeated while frost lasts; no fertiliser, don't dig the soil | CRIDA (wheat, Himachal), GKMS, IMD |
+| Potato | Water in the furrows this evening; light, frequent irrigation; on severe nights thiourea 5 g in 10 L water (500 ppm) | CPRI, CRIDA (Jharkhand), IMD |
+| Mustard | Light irrigation, above all at flowering; thiourea on severe nights; smoke at the field edge where rules allow | GKMS, CRIDA (Jharkhand, Jammu), IMD |
+| Gram, lentil, rajma | Light irrigation; thiourea, repeated after 15 days if frost returns | GKMS, CRIDA (west UP), IMD |
+| Tomato, peas, cauliflower, cabbage, brinjal, chilli, spinach, onion, garlic, other vegetables | Light evening irrigation; straw or grass mulch at the roots; cover nurseries and young plants before night | CRIDA (Punjab, Haryana, Bihar, Konkan, Himachal), GKMS |
+| Banana, papaya, mango, guava, kinnow or lemon, apple | Light irrigation in the orchard; cover young plants with straw, sarkanda or sacking; cut frost-burnt twigs only at the end of February or early March; for banana, cover the bunches with perforated polythene | CRIDA (Haryana, Bihar, Vidarbha, Jharkhand, Assam), IMD |
+
+- **CRIDA:** ICAR-CRIDA and IMD, [NAAS agromet bulletin, 13 January 2023](https://icar-crida.res.in/WDU/archives/NAAS%20Bulletin-13-January-2023.pdf) (cold wave and frost advisories by state)
+- **IMD:** India Meteorological Department, [cold wave do's and don'ts for farmers](https://mausam.imd.gov.in/mumbai/mcdata/eng_cwave.pdf)
+- **GKMS:** Gramin Krishi Mausam Sewa, GBPUAT Pantnagar, [agromet advisory for Udham Singh Nagar, 30 December 2025](https://www.gbpuat.ac.in/agromet/AAB-US%20Nagar_Eng_30.12.2025.pdf)
+- **CPRI:** [Frosting effect on potato and its management](https://epubs.icar.org.in/index.php/IndFarm/article/view/49947), Indian Farming (ICAR), 2014
+
+Some crops in these groups (garlic, papaya, mango, guava, kinnow, apple) are not named one by one in these sources; they get the advice the sources give for vegetables or young fruit plants in general. We have not yet found a Krishi Vigyan Kendra bulletin we could read and cite, so none is used. An agronomist should check these lines before this reaches farmers at scale.
 
 ## Repo layout
 
@@ -222,3 +242,4 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
 - Maps by Amazon Location Service, rendered with [MapLibre GL JS](https://maplibre.org/)
 - Hindi font: Noto Sans Devanagari
+- Crop frost advice from ICAR-CRIDA, IMD, GBPUAT Pantnagar (Gramin Krishi Mausam Sewa) and ICAR-CPRI advisories, listed in [Where the crop advice comes from](#where-the-crop-advice-comes-from)

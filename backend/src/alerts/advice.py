@@ -1,7 +1,9 @@
 """Step: produce the Hindi recommendation lines for one farm.
 
-risk / severe -> Bedrock Nova Lite rewrites the fixed lines for the crop;
-                 on any error or failed validation we use the fixed lines.
+risk / severe -> for a crop the agromet advisories cover (crop_advice.py), its
+                 three fixed lines, source "advisory". For any other crop,
+                 Bedrock Nova Lite rewrites the standard lines; on any error
+                 or failed validation we use the standard lines.
 safe          -> the single fixed safe line, no Bedrock call.
 
 A Bedrock problem must never crash the pipeline.
@@ -13,6 +15,7 @@ import re
 import boto3
 from botocore.config import Config
 
+from alerts import crop_advice
 from alerts.fallback_lines import get_fallback_lines
 
 logger = logging.getLogger()
@@ -99,9 +102,12 @@ def ask_bedrock(crop, level):
 
 
 def generate_advice(crop, level):
-    """Return (lines, source) where source is 'bedrock' or 'fallback'."""
+    """Return (lines, source) where source is 'advisory', 'bedrock' or 'fallback'."""
     if level == "safe":
         return get_fallback_lines("safe"), "fallback"
+    advisory = crop_advice.lines_for(crop, level)
+    if advisory:
+        return advisory, crop_advice.SOURCE
     try:
         lines = parse_lines(ask_bedrock(crop, level))
         if validate_lines(lines):
