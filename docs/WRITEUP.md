@@ -5,7 +5,7 @@ WeMakeDevs × AWS Winter Hacks, December 2026 · Team: Ayaan and Rohan
 
 - **Demo video:** **[TODO before submit: YouTube link]**
 - **Live app:** **[TODO before submit: Amplify URL, or delete this line if the app is shown running locally]**
-- **Code:** https://github.com/moonylit/hemrakshak
+- **Code:** https://github.com/moonylit/himrakshak
 
 ## The problem
 
