@@ -9,7 +9,7 @@ import json
 import logging
 
 from whatsapp import config, flow, signature
-from whatsapp.parse import incoming_messages
+from whatsapp.parse import incoming_messages, status_updates
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -42,6 +42,13 @@ def receive(event):
     if not config.enabled():
         logger.warning("WhatsApp is not configured; ignoring message")
         return _text(200, "ok")
+    for st in status_updates(payload):
+        if st["errors"]:
+            for err in st["errors"]:
+                logger.warning("whatsapp delivery id=%s status=%s error=%s %s: %s",
+                               st["id"], st["status"], err["code"], err["title"], err["details"])
+        else:
+            logger.info("whatsapp delivery id=%s status=%s", st["id"], st["status"])
     for msg in incoming_messages(payload):
         try:
             outcome = flow.handle(msg)
