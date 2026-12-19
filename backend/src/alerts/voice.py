@@ -77,6 +77,9 @@ def _clean(text, limit=60):
     return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
+clean = _clean  # public name, used by whatsapp.i18n
+
+
 def village_for_speech(village):
     cleaned = _clean(village)
     if not cleaned:

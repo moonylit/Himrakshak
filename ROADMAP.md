@@ -376,7 +376,7 @@ All responses are JSON, with CORS allowed for the Amplify domain and `http://loc
 ## 9. WhatsApp farmer flow (added Dec 18)
 
 ### 9.1 How it works
-1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, then taps WhatsApp's **Send location** button to share the farm's location pin.
+1. **Sign up:** the farmer sends any message to the Himrakshak WhatsApp number, taps their **language** in a list of 10 (each name in its own script; section 9.8), then taps WhatsApp's **Send location** button to share the farm's location pin.
 2. **Crop:** the farmer taps the **picture of the crop** (7 picture cards, a list of 8 more crops, and a second list of fruit and the rest: 23 crops in all, plus "another crop"), and the farm is saved to the `Farms` table. Typing the crop also works, and so does a **Hindi voice note** such as "मेरी फ़सल आलू है, गाँव मोगा", which **Amazon Transcribe** (`hi-IN`) turns into text once Transcribe is on for the account.
 3. **Every evening:** the existing 6 PM Step Functions run checks every farm, WhatsApp ones included.
 4. **Alert:** for red and amber farms, a new **Notify** step sends the 3 Hindi tips as text plus **Kajal's voice note** (Polly) on WhatsApp.
@@ -433,7 +433,7 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - **Done when:** Meta shows the webhook as verified, and `messages` is subscribed.
 
 ### 9.6 Rohan with Ayaan: phone tests and video shots
-- [ ] From your phone, send "hi" to the test number. You get a Hindi voice note, then the Hindi welcome with a **Send location** button under it. Each later question also comes as a voice note first.
+- [ ] From your phone, send "hi" to the test number. You get a Hindi voice note and a list of 10 languages. Tap **हिन्दी**: you get a Hindi voice note, then the Hindi welcome with a **Send location** button under it. Each later question also comes as a voice note first.
 - [ ] Tap the button and share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
 - [ ] You get 7 crop pictures, each with a button, then a "दूसरी फ़सल" list. Tap **🥔 आलू**: the reply names the crop and the farm appears on the website map.
 - [ ] Open the "दूसरी फ़सल" list and tap **फल और बाक़ी फ़सलें**: a second list with banana, papaya, mango, guava, kinnow, apple, rajma and spinach opens. Tap **पपीता**: the reply names it.
@@ -441,12 +441,20 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - [ ] Only once Transcribe is on for the account: send a voice note, "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard.
 - [ ] Press **Run now** on the website. Within about a minute, WhatsApp shows the Hindi tips and Kajal's voice note.
 - [ ] Also check: a typed crop ("aloo") works; a warm location gets no alert; sending "STOP" stops alerts and "START" turns them back on.
+- [ ] On the second phone, pick **தமிழ்** or **ਪੰਜਾਬੀ** from the list and sign up: every message and button is in that language. With the Sarvam key in SSM (9.8) the voice is in that language too; without it, it is the Hindi voice note.
+- [ ] Send "language" after sign-up: the list comes back, and a new tap changes the language.
 - [ ] Screen-record the phone for the video: sign-up (about 30 s) and the alert arriving (about 20 s).
 - **Done when:** both phones got a voice alert from a Run now.
 
 ### 9.7 Later, not for the demo
 - [ ] Submit a WhatsApp message template for approval (category Utility, language Hindi) for alerts outside the 24-hour window. The code already has a setting for its name.
 - [ ] Move from the test number to a real business number (needs Meta business verification).
+- [ ] Transcribe farmers' voice notes in their own language, not only Hindi, and add Malayalam with a second language list.
+
+### 9.8 Regional languages (added Dec 19)
+- [ ] **Ayaan:** get a Sarvam API key (README, Deploy step 5) and put it at `/himrakshak/sarvam/api-key` in SSM as SecureString. Never paste it in chat, Git or the video.
+- [ ] **Both:** find a native speaker for each language file in `backend/src/i18n/` (Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Punjabi, Odia; English and Hindi too) and fix what they flag. Until then the README says they are unreviewed.
+- [ ] After the deploy, check one regional voice message on a phone. Sarvam's voices and timing have only been tested against mocks.
 
 ---
 

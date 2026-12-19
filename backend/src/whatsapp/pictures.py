@@ -14,7 +14,7 @@ import logging
 import time
 from pathlib import Path
 
-from whatsapp import crops, graph
+from whatsapp import crops, graph, i18n
 
 logger = logging.getLogger()
 
@@ -40,24 +40,42 @@ MORE_CHOICE = CHOICE_PREFIX + "more"    # opens the second list
 OTHER_ROW = (OTHER_CHOICE, "कोई और फ़सल")
 
 # First list, sent after the cards. Each list holds at most 10 rows.
+# Section titles are keys into the language files (i18n.py).
 MORE_LIST = [
-    ("सब्ज़ियाँ", ["cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic"]),
-    ("दाल और अनाज", ["lentil", "barley"]),
+    ("sec_vegetables", ["cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic"]),
+    ("sec_pulses", ["lentil", "barley"]),
 ]
 # Second list, opened by the MORE_CHOICE row: fruit orchards and the rest.
 FRUIT_LIST = [
-    ("फल के बाग़", ["banana", "papaya", "mango", "guava", "citrus", "apple"]),
-    ("और", ["rajma", "spinach"]),
+    ("sec_fruit", ["banana", "papaya", "mango", "guava", "citrus", "apple"]),
+    ("sec_more", ["rajma", "spinach"]),
 ]
 
 
-def _rows(crop_list):
-    return [(choice_id(c), crops.crop_hi(c)) for c in crop_list]
+def _rows(crop_list, lang="hi"):
+    return [(choice_id(c), i18n.crop_name(lang, c)) for c in crop_list]
 
 
-def _description(sections):
-    names = [crops.crop_hi(c).split(" /")[0] for _, cs in sections for c in cs]
+def _description(sections, lang="hi"):
+    names = [i18n.crop_name(lang, c).split(" /")[0] for _, cs in sections for c in cs]
     return ", ".join(names)
+
+
+def _other_row(lang):
+    return (OTHER_CHOICE, i18n.t(lang, "row_other"))
+
+
+def card(crop, title_hi, text_hi, lang="hi"):
+    """(button title, card text) for a picture card in the farmer's language.
+    The English name stays in brackets, as on the Hindi cards."""
+    if i18n.normalize(lang) == "hi":
+        return title_hi, text_hi
+    emoji = title_hi.split(" ", 1)[0]
+    english = text_hi.rsplit("(", 1)[-1].rstrip(")")
+    name = i18n.crop_name(lang, crop)
+    label = i18n.t(lang, "other_vegetables") if crop == "vegetables" else name
+    text = label if i18n.normalize(lang) == "en" else f"{label} ({english})"
+    return f"{emoji} {name}"[:20], text
 
 _media = {}  # crop -> (media_id, uploaded_at)
 
@@ -91,31 +109,33 @@ def image_id(crop, now=None):
     return media_id
 
 
-def send_crop_cards(wa_id):
+def send_crop_cards(wa_id, lang="hi"):
     """Send the picture cards and the list of other crops. Returns how many went out."""
     sent = 0
-    for crop, title, text in CARDS:
+    for crop, title_hi, text_hi in CARDS:
+        title, text = card(crop, title_hi, text_hi, lang)
         try:
             graph.send_buttons(wa_id, text, [(choice_id(crop), title)], image_id=image_id(crop))
             sent += 1
         except graph.GraphError as exc:
             logger.warning("crop card failed crop=%s (%s)", crop, exc)
-    sections = [(title, _rows(cs)) for title, cs in MORE_LIST]
-    sections.append(("और", [(MORE_CHOICE, "फल और बाक़ी फ़सलें", _description(FRUIT_LIST)), OTHER_ROW]))
+    sections = [(i18n.t(lang, key), _rows(cs, lang)) for key, cs in MORE_LIST]
+    sections.append((i18n.t(lang, "sec_more"), [
+        (MORE_CHOICE, i18n.t(lang, "row_more"), _description(FRUIT_LIST, lang)), _other_row(lang)]))
     try:
-        graph.send_list(wa_id, "कोई और फ़सल है? नीचे का बटन दबाकर चुनिए।", "दूसरी फ़सल", sections)
+        graph.send_list(wa_id, i18n.t(lang, "more_body"), i18n.t(lang, "more_button"), sections)
         sent += 1
     except graph.GraphError as exc:
         logger.warning("more crops list failed (%s)", exc)
     return sent
 
 
-def send_fruit_list(wa_id):
+def send_fruit_list(wa_id, lang="hi"):
     """The second list: fruit orchards and the remaining crops. True if it went out."""
-    sections = [(title, _rows(cs)) for title, cs in FRUIT_LIST]
-    sections[-1] = (sections[-1][0], sections[-1][1] + [OTHER_ROW])
+    sections = [(i18n.t(lang, key), _rows(cs, lang)) for key, cs in FRUIT_LIST]
+    sections[-1] = (sections[-1][0], sections[-1][1] + [_other_row(lang)])
     try:
-        graph.send_list(wa_id, "आपकी फ़सल या बाग़ कौन-सा है? नीचे का बटन दबाकर चुनिए।", "फ़सल चुनिए", sections)
+        graph.send_list(wa_id, i18n.t(lang, "fruit_body"), i18n.t(lang, "fruit_button"), sections)
         return True
     except graph.GraphError as exc:
         logger.warning("fruit list failed (%s)", exc)

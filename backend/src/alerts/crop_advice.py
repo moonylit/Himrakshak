@@ -12,6 +12,8 @@ Nothing here is invented: a crop with no group keeps the old path (Bedrock
 rewrites the standard lines, or the standard lines go as they are). Each line
 is simple Hindi, under 15 words, and says when to do it where the source does.
 """
+from alerts.fallback_lines import get_fallback_lines
+from whatsapp import i18n
 from whatsapp.crops import CROP_HI
 
 SOURCE = "advisory"
@@ -130,12 +132,38 @@ def crop_name(crop):
     return _IN_LINE.get(crop) or CROP_HI.get(crop, crop)
 
 
-def lines_for(crop, level):
-    """Three Hindi lines for this crop and level, or None when no advisory covers it."""
+def _templates(crop, level):
     group = group_of(crop)
     if group is None or level not in ("risk", "severe"):
         return None
-    lines = [line.format(crop=crop_name(crop)) for line in GROUPS[group][level]]
+    templates = list(GROUPS[group][level])
     if str(crop).strip().lower() == "banana":
-        lines[2] = BANANA_BUNCH
-    return lines
+        templates[2] = BANANA_BUNCH
+    return templates
+
+
+def lines_for(crop, level, lang="hi"):
+    """Three lines for this crop and level in the farmer's language, or None
+    when no advisory covers it. Other languages use the same lines from the
+    reviewed translation files (src/i18n), looked up by the Hindi line's key."""
+    templates = _templates(crop, level)
+    if templates is None:
+        return None
+    if i18n.normalize(lang) == "hi":
+        return [line.format(crop=crop_name(crop)) for line in templates]
+    keys = _advice_keys()
+    name = i18n.crop_name(lang, crop)
+    if i18n.normalize(lang) == "en":
+        name = name.lower()
+    return [i18n.advice(lang, keys[line], crop=name) for line in templates]
+
+
+def fallback_lines(level, lang="hi"):
+    """The standard lines (fallback_lines.py) in the farmer's language."""
+    count = len(get_fallback_lines(level))
+    return [i18n.advice(lang, f"fallback_{level}_{i}") for i in range(1, count + 1)]
+
+
+def _advice_keys():
+    """Hindi line -> its key in the translation files."""
+    return {text: key for key, text in i18n._load("hi")["advice"].items()}  # noqa: SLF001

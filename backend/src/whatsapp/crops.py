@@ -2,6 +2,8 @@
 
 Works on Amazon Transcribe's hi-IN output (Devanagari) and on typed Hindi,
 Hinglish or English, e.g. "मेरी फसल आलू है और गांव मोगा है", "aloo", "Mustard, Hisar".
+Crop names typed in the regional languages are matched too: each language's
+names come from its translation file (src/i18n), e.g. "உருளைக்கிழங்கு", "ਕਣਕ".
 Simple word matching on purpose: no model call, so it works even if Bedrock is off.
 """
 import re
@@ -55,7 +57,9 @@ _STOP = {
     "hai", "ka", "ki", "se", "aur", "naam",
 }
 
-_TOKEN = re.compile(r"[\w\u0900-\u097F]+", re.UNICODE)
+# Letters plus the Indic blocks (Devanagari to Malayalam, U+0900-U+0D7F), whose vowel
+# signs \w alone would split off, and the zero-width joiners some scripts use.
+_TOKEN = re.compile(r"[\w\u0900-\u0D7F\u200c\u200d]+", re.UNICODE)
 
 
 def normalize(text):
@@ -78,6 +82,21 @@ _CROP_INDEX = {}
 for _canon, _words in CROP_WORDS.items():
     for _w in _norm_set(_words):
         _CROP_INDEX.setdefault(_w, _canon)
+
+
+def _index_regional_names():
+    """Add each language's crop names from its translation file. Hindi words above win."""
+    from whatsapp import i18n  # noqa: PLC0415
+
+    for code in i18n.CODES:
+        for canon, name in i18n._load(code)["crops"].items():  # noqa: SLF001
+            for part in re.sub(r"\(.*?\)", " ", name).split("/"):
+                key = "".join(tokens(part))
+                if key:
+                    _CROP_INDEX.setdefault(key, canon)
+
+
+_index_regional_names()
 _VILLAGE_KEYS = _norm_set(VILLAGE_WORDS)
 _STOP_N = _norm_set(_STOP)
 
