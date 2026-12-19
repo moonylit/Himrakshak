@@ -2,6 +2,9 @@
 
 Every call needs the phone number id (env) and the access token (SSM).
 Errors raise GraphError; callers decide whether that matters.
+
+When WHATSAPP_PROVIDER is twilio (the default), each public function below
+hands over to twilio.py, so the rest of the code calls one module either way.
 """
 import json
 import logging
@@ -62,13 +65,26 @@ def _send(to, message):
     return ids[0] if ids else None
 
 
+def _twilio():
+    """twilio.py when Twilio is the provider, else None."""
+    if config.provider() == "twilio":
+        from whatsapp import twilio  # noqa: PLC0415 - twilio imports GraphError from here
+
+        return twilio
+    return None
+
+
 # --- sending -----------------------------------------------------------------
 
 def send_text(to, text):
+    if _twilio():
+        return _twilio().send_text(to, text)
     return _send(to, {"type": "text", "text": {"body": text[:4096], "preview_url": False}})
 
 
 def send_audio(to, media_id, voice=False):
+    if _twilio():
+        return _twilio().send_audio(to, media_id, voice)
     audio = {"id": media_id}
     if voice:
         audio["voice"] = True  # shows as a voice note; needs OGG/Opus
@@ -76,6 +92,8 @@ def send_audio(to, media_id, voice=False):
 
 
 def send_template(to, name, language, body_params):
+    if _twilio():
+        return _twilio().send_template(to, name, language, body_params)
     template = {"name": name, "language": {"code": language}}
     if body_params:
         template["components"] = [{
@@ -87,6 +105,8 @@ def send_template(to, name, language, body_params):
 
 def send_location_request(to, body):
     """A message with WhatsApp's own "Send location" button: one tap, nothing to type."""
+    if _twilio():
+        return _twilio().send_location_request(to, body)
     return _send(to, {"type": "interactive", "interactive": {
         "type": "location_request_message",
         "body": {"text": body[:1024]},
@@ -96,6 +116,8 @@ def send_location_request(to, body):
 
 def send_buttons(to, body, buttons, image_id=None):
     """Up to 3 reply buttons, optionally under a picture. buttons: [(id, title), ...]."""
+    if _twilio():
+        return _twilio().send_buttons(to, body, buttons, image_id)
     interactive = {
         "type": "button",
         "body": {"text": body[:1024]},
@@ -115,6 +137,8 @@ def send_list(to, body, button, sections):
     sections: [(title, rows)], rows: [(id, title)] or [(id, title, description)].
     WhatsApp allows 10 rows in all, titles of 24 characters and descriptions of 72.
     """
+    if _twilio():
+        return _twilio().send_list(to, body, button, sections)
     left = 10
     out = []
     for title, rows in sections:
@@ -140,6 +164,8 @@ def send_list(to, body, button, sections):
 
 
 def mark_read(message_id):
+    if _twilio():
+        return _twilio().mark_read(message_id)
     _post_json(f"{config.phone_number_id()}/messages",
                {"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
 
@@ -148,6 +174,8 @@ def mark_read(message_id):
 
 def upload_media(data, mime_type, filename):
     """Upload bytes to WhatsApp and return the media id."""
+    if _twilio():
+        return _twilio().upload_media(data, mime_type, filename)
     boundary = uuid.uuid4().hex
     parts = [
         f'--{boundary}\r\nContent-Disposition: form-data; name="messaging_product"\r\n\r\nwhatsapp\r\n'.encode(),
@@ -172,6 +200,8 @@ def upload_media(data, mime_type, filename):
 
 def download_media(media_id, max_bytes=16 * 1024 * 1024):
     """Fetch an incoming media file. Returns (bytes, mime_type)."""
+    if _twilio():
+        return _twilio().download_media(media_id, max_bytes)
     request = urllib.request.Request(_url(media_id), headers=_auth())
     body, _ = _open(request)
     info = json.loads(body or b"{}")
