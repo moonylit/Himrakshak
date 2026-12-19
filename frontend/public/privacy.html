@@ -15,7 +15,7 @@
 </head>
 <body>
 <h1>Himrakshak privacy policy</h1>
-<p class="updated">Last updated: 19 December 2026</p>
+<p class="updated">Last updated: 19 December 2026 (Twilio added)</p>
 
 <p>Himrakshak sends frost warnings and advice to farmers in India, on WhatsApp and on the Himrakshak website. It was built by Ayaan and Rohan for the WeMakeDevs × AWS Winter Hacks 2026 hackathon. It is not a commercial service. This page explains what we store, why, who else handles it, and how to stop or delete it.</p>
 
@@ -36,12 +36,13 @@
 <h2>Voice notes</h2>
 <ul>
   <li><strong>Voice notes you send:</strong> we save the recording, turn it into text with Amazon Transcribe to find your crop and village, then delete the recording, the text and the Transcribe job. If deleting fails, our storage removes them automatically after 30 days.</li>
-  <li><strong>Voice messages we send you:</strong> alert audio is stored for 30 days and then deleted automatically. On the website, alert audio plays from links that stop working after one hour.</li>
+  <li><strong>Voice messages and pictures we send you:</strong> they are stored for 30 days and then deleted automatically. Twilio and the website fetch them through links that stop working after one hour.</li>
 </ul>
 
 <h2>Who else handles your data</h2>
 <ul>
   <li><strong>Meta (WhatsApp):</strong> carries the messages between you and us. Meta's own <a href="https://www.whatsapp.com/legal/privacy-policy">privacy policy</a> applies to WhatsApp.</li>
+  <li><strong>Twilio:</strong> passes WhatsApp messages between WhatsApp and our servers, including your number, name, location and any voice notes you send. Twilio's own <a href="https://www.twilio.com/en-us/legal/privacy">privacy notice</a> applies to that.</li>
   <li><strong>Amazon Web Services</strong>, in the Mumbai (ap-south-1) region, runs Himrakshak and stores its data. These AWS services also process data:
     <ul>
       <li><strong>Amazon Polly</strong> turns Hindi and English messages into speech. Alert messages include your name and village.</li>
