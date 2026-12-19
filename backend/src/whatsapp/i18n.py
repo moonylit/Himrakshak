@@ -41,6 +41,10 @@ LIST_BODY = "अपनी भाषा चुनिए। नीचे का �
 LIST_BUTTON = "भाषा / Language"
 LIST_SECTION = "भाषा / Language"
 SPOKEN_CHOOSE = "अपनी भाषा चुनने के लिए नीचे का बटन दबाइए, फिर अपनी भाषा का नाम दबाइए।"
+# The same, where menus are numbered text (Twilio's sandbox has no lists).
+LIST_BODY_NUMBER = "अपनी भाषा का नंबर भेजिए।\nSend the number of your language."
+SPOKEN_CHOOSE_NUMBER = "अपनी भाषा चुनने के लिए उसका नंबर भेजिए। हिंदी के लिए एक भेजिए।"
+LIST_WRONG_NUMBER = "यह नंबर सूची में नहीं है। 1 से 10 तक का नंबर भेजिए।\nThat number is not on the list. Send a number from 1 to 10."
 
 # Typing one of these at any time brings the language list back.
 LANGUAGE_WORDS = {

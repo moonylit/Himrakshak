@@ -15,12 +15,17 @@ import logging
 import time
 
 from alerts.voice import clean, village_for_speech
-from whatsapp import graph, i18n, tts
+from whatsapp import config, graph, i18n, tts
 
 logger = logging.getLogger()
 
 MEDIA_TTL_SECONDS = 24 * 3600  # WhatsApp keeps uploaded media for 30 days
-KEYS = ("welcome", "ask_location", "outside_india", "ask_crop", "crop_not_understood")
+KEYS = ("welcome", "ask_location", "outside_india", "ask_crop", "crop_not_understood",
+        "welcome_paperclip", "ask_location_paperclip", "ask_crop_number")
+# Where menus are numbered text, these questions say "press the pin button" or
+# "send the number" instead of "press the button below".
+NUMBERED = {"welcome": "welcome_paperclip", "ask_location": "ask_location_paperclip",
+            "ask_crop": "ask_crop_number"}
 
 # Hindi, as before (tests and the language list use them).
 SCRIPTS = {key: i18n.t("hi", f"spoken_{key}") for key in KEYS}
@@ -83,4 +88,6 @@ def say(wa_id, text, now=None, lang="hi", hindi=None):
 
 def say_key(wa_id, key, lang="hi", now=None):
     """Speak one of the fixed questions in the farmer's language, Hindi if that fails."""
+    if config.numbered_menus():
+        key = NUMBERED.get(key, key)
     return say(wa_id, script(key, lang), now=now, lang=lang, hindi=SCRIPTS[key])

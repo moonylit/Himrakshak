@@ -109,6 +109,36 @@ def image_id(crop, now=None):
     return media_id
 
 
+MENU_PICTURE = "crop_menu"  # images/crop_menu.jpg: the 7 card pictures numbered 1-7
+
+
+def send_numbered_menu(wa_id, lang, intro):
+    """Where there are no buttons: one picture of the 7 main crops with big numbers
+    (captioned with `intro`), then every other crop as a numbered list, 0 for
+    "another crop". If the picture can't be sent, the list names crops 1-7 too.
+    Returns how many messages went out."""
+    sent = 0
+    picture = image_id(MENU_PICTURE)
+    if picture:
+        try:
+            graph.send_buttons(wa_id, intro, [], image_id=picture)
+            sent += 1
+        except graph.GraphError as exc:
+            logger.warning("crop menu picture failed (%s)", exc)
+    sections = [(i18n.t(lang, key), _rows(cs, lang)) for key, cs in MORE_LIST + FRUIT_LIST]
+    sections[-1] = (sections[-1][0], sections[-1][1] + [_other_row(lang)])
+    body = i18n.t(lang, "more_body_number")
+    if not sent:
+        sections.insert(0, ("", [(choice_id(c), card(c, t, x, lang)[0]) for c, t, x in CARDS]))
+        body = intro
+    try:
+        graph.send_list(wa_id, body, i18n.t(lang, "more_button"), sections)
+        sent += 1
+    except graph.GraphError as exc:
+        logger.warning("numbered crop list failed (%s)", exc)
+    return sent
+
+
 def send_crop_cards(wa_id, lang="hi"):
     """Send the picture cards and the list of other crops. Returns how many went out."""
     sent = 0

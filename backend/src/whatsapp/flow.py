@@ -29,7 +29,7 @@ from boto3.dynamodb.conditions import Key
 
 from common.db import alerts_table, farms_table, to_plain
 from farms.validation import LAT_RANGE, LON_RANGE
-from whatsapp import crops, deliver, graph, i18n, pictures, spoken, texts, users
+from whatsapp import config, crops, deliver, graph, i18n, menus, pictures, spoken, texts, users
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -69,8 +69,11 @@ def reply(wa_id, text):
 
 def ask_location(wa_id, body, fallback_text, script="ask_location", lang="hi"):
     """Ask for the farm's location: a voice note, then WhatsApp's one-tap
-    button (plain text if the button fails)."""
+    button (plain text if the button fails, or where there is no button)."""
     spoken.say_key(wa_id, script, lang)
+    if config.numbered_menus():
+        reply(wa_id, fallback_text)
+        return
     try:
         graph.send_location_request(wa_id, body)
     except graph.GraphError as exc:
@@ -80,9 +83,12 @@ def ask_location(wa_id, body, fallback_text, script="ask_location", lang="hi"):
 
 def send_language_list(wa_id):
     """The 10 languages as one WhatsApp list, each in its own script. True if it went."""
-    spoken.say(wa_id, i18n.SPOKEN_CHOOSE)
+    numbered = config.numbered_menus()
+    spoken.say(wa_id, i18n.SPOKEN_CHOOSE_NUMBER if numbered else i18n.SPOKEN_CHOOSE)
     try:
-        graph.send_list(wa_id, i18n.LIST_BODY, i18n.LIST_BUTTON, [(i18n.LIST_SECTION, i18n.list_rows())])
+        graph.send_list(wa_id, i18n.LIST_BODY_NUMBER if numbered else i18n.LIST_BODY, i18n.LIST_BUTTON,
+                        [(i18n.LIST_SECTION, i18n.list_rows())])
+        users.update(wa_id, menu=menus.LANGUAGE)
         return True
     except graph.GraphError as exc:
         logger.warning("language list failed (%s); going on in Hindi", exc)
@@ -99,7 +105,7 @@ def welcome(user, lang):
 
 def set_language(user, lang):
     wa_id = user["waId"]
-    users.update(wa_id, lang=lang, langAsked=True)
+    users.update(wa_id, lang=lang, langAsked=True, menu="")
     step = user.get("step") or "awaiting_location"
     if step == "awaiting_location":
         welcome(user, lang)
@@ -133,6 +139,18 @@ def handle(msg, now=None):
         if user.get("step") == "registered":
             reply(wa_id, i18n.t(lang, "restarted"))
             return "restarted"
+
+    if config.numbered_menus() and kind == "text" and user.get("menu"):
+        choice = menus.choice_for(msg.get("text"), user["menu"])
+        if choice:  # "5" after a numbered menu counts as tapping its 5th row
+            msg = {**msg, "type": "interactive", "choice": choice}
+            kind = "interactive"
+        elif menus.is_number(msg.get("text")):  # a number that isn't on the list
+            if user["menu"] == menus.LANGUAGE and not user.get("lang"):
+                reply(wa_id, i18n.LIST_WRONG_NUMBER)
+            else:
+                reply(wa_id, i18n.t(lang, "wrong_number"))
+            return "wrong_number"
 
     chosen_lang = i18n.lang_from_choice(msg.get("choice")) if kind == "interactive" else None
     if chosen_lang:
@@ -217,9 +235,15 @@ def handle_location(user, location):
 
 
 def ask_crop(wa_id, lang="hi"):
-    """A voice note, then the crop picture buttons; the old text question
-    if none of them could be sent."""
+    """A voice note, then the crop picture buttons (numbered pictures where
+    there are no buttons); the old text question if none of them could be sent."""
     spoken.say_key(wa_id, "ask_crop", lang)
+    if config.numbered_menus():
+        if pictures.send_numbered_menu(wa_id, lang, i18n.t(lang, "ask_crop_number")):
+            users.update(wa_id, menu=menus.CROP)
+        else:
+            reply(wa_id, i18n.t(lang, "ask_crop_text"))
+        return
     reply(wa_id, i18n.t(lang, "ask_crop"))
     if not pictures.send_crop_cards(wa_id, lang):
         reply(wa_id, i18n.t(lang, "ask_crop_text"))
@@ -296,7 +320,7 @@ def complete(wa_id, said, typed=False, crop=None):
             "channel": "whatsapp",
             "waId": wa_id,  # never returned by GET /farms
         })
-    users.update(wa_id, step="registered", farmId=farm_id, crop=crop, village=village, pendingJob="")
+    users.update(wa_id, step="registered", farmId=farm_id, crop=crop, village=village, pendingJob="", menu="")
     name = i18n.crop_name(lang, crop)
     hindi = spoken.registered_script(crops.crop_hi(crop), village)
     spoken.say(wa_id, spoken.registered_script(name, village, lang), lang=lang, hindi=hindi)
