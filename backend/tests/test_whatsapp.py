@@ -109,6 +109,12 @@ class FakeTranscribe:
         return {}
 
 
+@pytest.fixture(autouse=True)
+def meta_provider(monkeypatch):
+    """These tests cover Meta's Cloud API; Twilio's sandbox is tested in test_twilio.py."""
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "meta")
+
+
 @pytest.fixture
 def aws(monkeypatch):
     with mock_aws():
@@ -136,6 +142,7 @@ def aws(monkeypatch):
 @pytest.fixture
 def wa(monkeypatch):
     """WhatsApp configured, with Meta replaced by a recorder."""
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "meta")  # Twilio has its own tests (test_twilio.py)
     monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1551703414696517")
     monkeypatch.delenv("WHATSAPP_ALERT_TEMPLATE", raising=False)
     monkeypatch.setattr(config, "secret", lambda name: SECRETS.get(name, ""))
@@ -463,6 +470,44 @@ def test_webhook_rejects_bad_signature_and_handles_good_one(aws, wa):
     assert wa.sent == []
     assert _post(body, b64=True)["statusCode"] == 200
     assert wa.sent[-1][0] == "list" and ("lang:ta", "தமிழ்") in wa.sent[-1][4]  # the language list
+
+
+FAILED_STATUS = {"entry": [{"changes": [{"field": "messages", "value": {"statuses": [
+    {"id": "wamid.ok", "status": "delivered", "recipient_id": PHONE},
+    {"id": "wamid.bad", "status": "failed", "recipient_id": PHONE, "errors": [
+        {"code": 131049, "title": "This message was not delivered to maintain healthy ecosystem engagement.",
+         "message": "short message", "error_data": {"details": "Meta chose not to deliver."}}]},
+]}}]}]}
+
+
+def test_parse_reads_delivery_reports_without_the_phone_number():
+    st = parse.status_updates(FAILED_STATUS)
+    assert [s["status"] for s in st] == ["delivered", "failed"]
+    assert st[0]["errors"] == []
+    assert st[1]["errors"] == [{"code": 131049,
+                                "title": "This message was not delivered to maintain healthy ecosystem engagement.",
+                                "details": "Meta chose not to deliver."}]
+    assert PHONE not in json.dumps(st)
+    assert parse.incoming_messages(FAILED_STATUS) == []
+
+
+def test_webhook_logs_delivery_errors_but_never_the_phone_number(aws, wa, caplog):
+    caplog.set_level("INFO")
+    assert _post(FAILED_STATUS)["statusCode"] == 200
+    assert "id=wamid.ok status=delivered" in caplog.text
+    assert "id=wamid.bad status=failed error=131049" in caplog.text
+    assert "Meta chose not to deliver." in caplog.text
+    assert PHONE not in caplog.text
+    assert wa.sent == []
+
+
+def test_each_send_logs_the_message_id_meta_returned(monkeypatch, caplog):
+    caplog.set_level("INFO")
+    monkeypatch.setattr(graph, "_post_json", lambda path, payload: {"messages": [{"id": "wamid.x"}]})
+    monkeypatch.setattr(config, "phone_number_id", lambda: "123")
+    assert graph.send_text(PHONE, "namaste") == "wamid.x"
+    assert "whatsapp sent type=text id=wamid.x" in caplog.text
+    assert PHONE not in caplog.text
 
 
 def test_webhook_does_nothing_when_whatsapp_is_not_configured(aws, wa, monkeypatch):

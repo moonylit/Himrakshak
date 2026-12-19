@@ -433,6 +433,7 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - **Done when:** Meta shows the webhook as verified, and `messages` is subscribed.
 
 ### 9.6 Rohan with Ayaan: phone tests and video shots
+- [ ] **On Twilio's sandbox (the default now):** send `join too-bottom` to +1 415 523 8886 first. Menus are numbered there: send the number of your language, share the location with 📎 → Location, and send the number on your crop's picture. The checks below are written for Meta's buttons; on Twilio, read "send the number" for "tap".
 - [ ] From your phone, send "hi" to the test number. You get a Hindi voice note and a list of 10 languages. Tap **हिन्दी**: you get a Hindi voice note, then the Hindi welcome with a **Send location** button under it. Each later question also comes as a voice note first.
 - [ ] Tap the button and share a location. For the demo, use the location search and pick a cold place (for example Kullu or Mandi in Himachal), so the farm turns red or amber.
 - [ ] You get 7 crop pictures, each with a button, then a "दूसरी फ़सल" list. Tap **🥔 आलू**: the reply names the crop and the farm appears on the website map.

@@ -36,6 +36,33 @@ Parameters:
     Description: >-
       SSM path holding the SecureString parameters access-token, app-secret and
       verify-token.
+  WhatsAppProvider:
+    Type: String
+    Default: twilio
+    AllowedValues: [twilio, meta]
+    Description: >-
+      Who carries WhatsApp messages. twilio uses Twilio's WhatsApp Sandbox
+      (Meta keeps our own business account from sending until it is verified);
+      meta uses Meta's WhatsApp Cloud API directly.
+  TwilioWhatsAppFrom:
+    Type: String
+    Default: 'whatsapp:+14155238886'
+    AllowedPattern: '^(whatsapp:)?\+[0-9]{6,15}$'
+    Description: Twilio's WhatsApp sender. The default is Twilio's sandbox number.
+  TwilioSsmPrefix:
+    Type: String
+    Default: /himrakshak/twilio
+    AllowedPattern: '^/[A-Za-z0-9_./-]+$'
+    Description: >-
+      SSM path holding the SecureString parameters account-sid and auth-token
+      for Twilio.
+  TwilioWebhookUrl:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional. The exact URL set in Twilio's sandbox settings, if it differs
+      from this stack's /whatsapp URL (for example behind a custom domain).
+      Twilio signs each request over this URL.
   SarvamSsmPrefix:
     Type: String
     Default: /himrakshak/sarvam
@@ -459,7 +486,7 @@ Resources:
     Properties:
       CodeUri: src/
       Handler: whatsapp.webhook.handler
-      Description: GET/POST /whatsapp - Meta webhook check and farmer messages
+      Description: GET/POST /whatsapp - farmer messages from Twilio or Meta, and Meta's webhook check
       Timeout: 25
       Environment:
         Variables:
@@ -468,6 +495,10 @@ Resources:
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
           SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
+          WHATSAPP_PROVIDER: !Ref WhatsAppProvider
+          TWILIO_WHATSAPP_FROM: !Ref TwilioWhatsAppFrom
+          TWILIO_SSM_PREFIX: !Ref TwilioSsmPrefix
+          TWILIO_WEBHOOK_URL: !Ref TwilioWebhookUrl
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
           ALERTS_TABLE: !Ref AlertsTable
@@ -502,11 +533,16 @@ Resources:
             - Effect: Allow
               Action: polly:SynthesizeSpeech
               Resource: '*'
+            # Twilio fetches pictures and voice notes we send from presigned links here.
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub ${AudioBucket.Arn}/whatsapp-out/*
             - Effect: Allow
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TwilioSsmPrefix}/*
       Events:
         Verify:
           Type: HttpApi
@@ -535,6 +571,10 @@ Resources:
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
           SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
+          WHATSAPP_PROVIDER: !Ref WhatsAppProvider
+          TWILIO_WHATSAPP_FROM: !Ref TwilioWhatsAppFrom
+          TWILIO_SSM_PREFIX: !Ref TwilioSsmPrefix
+          TWILIO_WEBHOOK_URL: !Ref TwilioWebhookUrl
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
       Policies:
@@ -559,11 +599,20 @@ Resources:
             - Effect: Allow
               Action: transcribe:DeleteTranscriptionJob
               Resource: !Sub arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/hk-*
+            # The "farm saved" reply is also spoken.
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+            # Twilio fetches pictures and voice notes we send from presigned links here.
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub ${AudioBucket.Arn}/whatsapp-out/*
             - Effect: Allow
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TwilioSsmPrefix}/*
       Events:
         JobDone:
           Type: EventBridgeRule
@@ -589,6 +638,10 @@ Resources:
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
           SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
+          WHATSAPP_PROVIDER: !Ref WhatsAppProvider
+          TWILIO_WHATSAPP_FROM: !Ref TwilioWhatsAppFrom
+          TWILIO_SSM_PREFIX: !Ref TwilioSsmPrefix
+          TWILIO_WEBHOOK_URL: !Ref TwilioWebhookUrl
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
       Policies:
@@ -605,11 +658,16 @@ Resources:
             - Effect: Allow
               Action: polly:SynthesizeSpeech
               Resource: '*'
+            # Twilio fetches pictures and voice notes we send from presigned links here.
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub ${AudioBucket.Arn}/whatsapp-out/*
             - Effect: Allow
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TwilioSsmPrefix}/*
 
 Outputs:
   # ===== SHARED outputs (P2) =====
@@ -628,5 +686,5 @@ Outputs:
     Value: !Ref AlertsTable
   # ===== WHATSAPP outputs (P2) =====
   WhatsAppWebhookUrl:
-    Description: Callback URL to paste into Meta (WhatsApp > Configuration)
+    Description: Webhook URL for Twilio's sandbox ("When a message comes in", POST) or Meta (WhatsApp > Configuration)
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod/whatsapp

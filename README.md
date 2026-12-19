@@ -38,7 +38,24 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 
 ## On WhatsApp
 
-A farmer without the app can sign up and get alerts on WhatsApp (Meta's WhatsApp Cloud API, called from Lambda):
+A farmer without the app can sign up and get alerts on WhatsApp.
+
+### Try it
+
+The demo runs on **Twilio's WhatsApp Sandbox**:
+
+1. On WhatsApp, send **`join too-bottom`** to **+1 415 523 8886**.
+2. Then send **hi** and follow the voice notes: send your language's number, share your farm's location (📎 → Location), then send your crop's number.
+
+Only phones that sent the join message can use the sandbox, and a join lasts 72 hours, after which you send it again. Like any WhatsApp business number, we can reply freely only within 24 hours of your last message, so you get the 6 PM frost alert if you wrote to us in the 24 hours before it.
+
+**Why a sandbox:** Meta lets a WhatsApp Business account send messages only once the business behind it is verified, and two students have no registered business to verify. The code for Meta's own WhatsApp Cloud API is still here (`WhatsAppProvider=meta`), with its buttons, lists and one-tap location button. Going live would need a partner such as a Krishi Vigyan Kendra or an NGO to verify with Meta.
+
+**What changes on Twilio:** the sandbox has no buttons or lists, so every choice has a number. The language list is numbered 1 to 10. The seven main crops come as **one picture with a big number on each** (`backend/scripts/draw_crop_menu.py`), followed by a numbered list of the other 16 crops, with 0 for "another crop". The numbers never change, and a number that isn't on the list gets a short "send a number from the list" in the farmer's language. Location is shared with 📎 → Location instead of a one-tap button. Twilio doesn't promise that messages arrive in the order they were sent, so now and then a voice note can land just after its text.
+
+### How it works on WhatsApp
+
+On Meta's WhatsApp Cloud API (the steps on Twilio are the same, with numbers in place of taps):
 
 1. Their first message brings a **list of 10 languages**, each written in its own script (हिन्दी, English, বাংলা, मराठी, తెలుగు, தமிழ், ગુજરાતી, ಕನ್ನಡ, ਪੰਜਾਬੀ, ଓଡ଼ିଆ). One tap picks the language, and everything after it, text and voice, comes in that language. Then they get WhatsApp's own **Send location** button: one tap from the field shares the farm's location, with nothing to read or type. (If a phone can't show the button, the bot explains the 📎 → Location steps instead.)
 2. They **tap the picture of their crop**: wheat, potato, mustard, gram (chana), peas, tomato and other vegetables each come as a picture with one button. A list under them adds cauliflower, cabbage, brinjal, chilli, onion, garlic, lentil and barley, and its "fruit and more" row opens a second list with banana, papaya, mango, guava, kinnow or lemon, apple, rajma and spinach. That is 23 crops, each one or two taps away, and both lists end with "another crop" for anything else. WhatsApp allows 10 rows in a list, which is why there are two. These are the winter crops the frost advisories we draw on name. The pictures are our own drawings (`backend/scripts/draw_crop_pictures.py`). Typing the crop still works, and so does saying it in a Hindi voice note, which Amazon Transcribe (`hi-IN`) turns into text; the recording and transcript are deleted as soon as the farm is saved.
@@ -183,9 +200,25 @@ In the Amazon Location console (Mumbai), create an **API key** with **Maps** per
 
    Later deploys keep this `AppOrigin`. If you update the stack in the CloudFormation console instead, keep **Use existing value** for `AppOrigin`.
 
-### 4. WhatsApp (optional)
+### 4. WhatsApp through Twilio's sandbox (the default)
 
 The stack deploys without WhatsApp set up, and the website works either way.
+
+1. In the Twilio Console, open **Messaging → Try it out → Send a WhatsApp message** and join the sandbox from each phone that will test it.
+2. Put the account's two secrets in SSM Parameter Store as SecureString. They never go in Git:
+
+   ```bash
+   read -s A && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/twilio/account-sid --value "$A"
+   read -s T && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/twilio/auth-token --value "$T"
+   unset A T
+   ```
+
+3. In the sandbox's settings, set **When a message comes in** to the stack's `WhatsAppWebhookUrl` output (it ends in `/prod/whatsapp`), method **POST**, and save. Every request Twilio sends is checked against its `X-Twilio-Signature`, which Twilio computes over that exact URL. If Twilio calls a different URL, such as a custom domain, set the `TwilioWebhookUrl` parameter to it.
+4. The sender defaults to the sandbox number, `whatsapp:+14155238886` (`TwilioWhatsAppFrom` parameter). Trial accounts have a daily message limit; the Console shows it. A sign-up takes about 9 messages from us, and an alert 2.
+
+### 4b. WhatsApp through Meta's Cloud API (once the business is verified)
+
+Deploy with `WhatsAppProvider=meta`.
 
 1. In Meta's developer site, create an app with the **Connect with customers through WhatsApp** use case and add the test phone numbers that may receive messages.
 2. The stack's `WhatsAppPhoneNumberId` parameter defaults to our test number's ID (not a secret). For another number, set that parameter when you deploy.
@@ -266,6 +299,7 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
 - Maps by Amazon Location Service, rendered with [MapLibre GL JS](https://maplibre.org/)
 - Hindi font: Noto Sans Devanagari
+- WhatsApp messaging through [Twilio](https://www.twilio.com/)'s WhatsApp Sandbox
 - Regional-language speech by [Sarvam AI](https://www.sarvam.ai/) (Bulbul text-to-speech API)
 - Fonts for the other scripts come from the farmer's own phone; the translation files are our own and still need a native speaker's review
 - Crop frost advice from ICAR-CRIDA, IMD, GBPUAT Pantnagar (Gramin Krishi Mausam Sewa) and ICAR-CPRI advisories, listed in [Where the crop advice comes from](#where-the-crop-advice-comes-from)
