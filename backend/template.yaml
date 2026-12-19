@@ -36,14 +36,14 @@ Parameters:
     Description: >-
       SSM path holding the SecureString parameters access-token, app-secret and
       verify-token.
-  BhashiniSsmPrefix:
+  SarvamSsmPrefix:
     Type: String
-    Default: /himrakshak/bhashini
+    Default: /himrakshak/sarvam
     AllowedPattern: '^/[A-Za-z0-9_./-]+$'
     Description: >-
-      SSM path holding the SecureString parameters user-id and api-key for
-      Bhashini text to speech (regional-language voice). Without them the
-      regional languages still get text, with the Hindi voice note.
+      SSM path holding the SecureString parameter api-key for Sarvam AI text
+      to speech (regional-language voice). Without it the regional languages
+      still get text, with the Hindi voice note.
   GraphApiVersion:
     Type: String
     Default: v25.0
@@ -467,7 +467,7 @@ Resources:
           AUDIO_BUCKET: !Ref AudioBucket
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
-          BHASHINI_SSM_PREFIX: !Ref BhashiniSsmPrefix
+          SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
           ALERTS_TABLE: !Ref AlertsTable
@@ -506,7 +506,7 @@ Resources:
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
-                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BhashiniSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
       Events:
         Verify:
           Type: HttpApi
@@ -534,7 +534,7 @@ Resources:
           AUDIO_BUCKET: !Ref AudioBucket
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
-          BHASHINI_SSM_PREFIX: !Ref BhashiniSsmPrefix
+          SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
       Policies:
@@ -563,7 +563,7 @@ Resources:
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
-                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BhashiniSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
       Events:
         JobDone:
           Type: EventBridgeRule
@@ -588,7 +588,7 @@ Resources:
           AUDIO_BUCKET: !Ref AudioBucket
           WHATSAPP_PHONE_NUMBER_ID: !Ref WhatsAppPhoneNumberId
           WHATSAPP_SSM_PREFIX: !Ref WhatsAppSsmPrefix
-          BHASHINI_SSM_PREFIX: !Ref BhashiniSsmPrefix
+          SARVAM_SSM_PREFIX: !Ref SarvamSsmPrefix
           GRAPH_API_VERSION: !Ref GraphApiVersion
           WHATSAPP_ALERT_TEMPLATE: !Ref WhatsAppAlertTemplate
       Policies:
@@ -609,7 +609,7 @@ Resources:
               Action: ssm:GetParameters
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WhatsAppSsmPrefix}/*
-                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BhashiniSsmPrefix}/*
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamSsmPrefix}/*
 
 Outputs:
   # ===== SHARED outputs (P2) =====

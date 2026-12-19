@@ -3,7 +3,7 @@
 Each question still goes out as text as well; the voice comes first, so the
 farmer can just press play. It is a spoken version of the question: shorter,
 with no symbols or menu names, in the farmer's language (tts.py): Polly for
-Hindi and English, Bhashini for the regional languages. If the farmer's
+Hindi and English, Sarvam for the regional languages. If the farmer's
 language can't be spoken right now, the Hindi voice note goes instead; if no
 voice can be made at all it is skipped quietly, and the text still goes.
 

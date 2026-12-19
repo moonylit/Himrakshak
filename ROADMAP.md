@@ -441,7 +441,7 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - [ ] Only once Transcribe is on for the account: send a voice note, "मेरी फ़सल आलू है, गाँव कुल्लू". You get a reply with the crop and village it heard.
 - [ ] Press **Run now** on the website. Within about a minute, WhatsApp shows the Hindi tips and Kajal's voice note.
 - [ ] Also check: a typed crop ("aloo") works; a warm location gets no alert; sending "STOP" stops alerts and "START" turns them back on.
-- [ ] On the second phone, pick **தமிழ்** or **ਪੰਜਾਬੀ** from the list and sign up: every message and button is in that language. With the Bhashini key in SSM (9.8) the voice is in that language too; without it, it is the Hindi voice note.
+- [ ] On the second phone, pick **தமிழ்** or **ਪੰਜਾਬੀ** from the list and sign up: every message and button is in that language. With the Sarvam key in SSM (9.8) the voice is in that language too; without it, it is the Hindi voice note.
 - [ ] Send "language" after sign-up: the list comes back, and a new tap changes the language.
 - [ ] Screen-record the phone for the video: sign-up (about 30 s) and the alert arriving (about 20 s).
 - **Done when:** both phones got a voice alert from a Run now.
@@ -452,9 +452,9 @@ Paste the value after each line and press Enter. The Lambdas read these and refr
 - [ ] Transcribe farmers' voice notes in their own language, not only Hindi, and add Malayalam with a second language list.
 
 ### 9.8 Regional languages (added Dec 19)
-- [ ] **Ayaan:** get a Bhashini key (README, Deploy step 5) and put `user-id` and `api-key` under `/himrakshak/bhashini/` in SSM as SecureString. Never paste them in chat, Git or the video.
+- [ ] **Ayaan:** get a Sarvam API key (README, Deploy step 5) and put it at `/himrakshak/sarvam/api-key` in SSM as SecureString. Never paste it in chat, Git or the video.
 - [ ] **Both:** find a native speaker for each language file in `backend/src/i18n/` (Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Punjabi, Odia; English and Hindi too) and fix what they flag. Until then the README says they are unreviewed.
-- [ ] After the deploy, check one regional voice message on a phone. Bhashini's voices and timing have only been tested against mocks.
+- [ ] After the deploy, check one regional voice message on a phone. Sarvam's voices and timing have only been tested against mocks.
 
 ---
 

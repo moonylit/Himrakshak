@@ -1,4 +1,1 @@
-# Lambda dependencies. The Python 3.12 runtime already includes boto3.
-# lameenc: LAME MP3 encoder bindings, to turn Bhashini's WAV voice into MP3 for WhatsApp.
-# It ships prebuilt wheels for Linux arm64, so `sam build` needs no compiler.
-lameenc==1.9.0
+# Lambda dependencies. The Python 3.12 runtime already includes boto3, so nothing is needed here.

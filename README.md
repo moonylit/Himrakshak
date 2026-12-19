@@ -54,8 +54,8 @@ Every question in that sign-up, and the "farm saved" reply, also comes first as 
 Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, English, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Punjabi and Odia. That is the most a single WhatsApp list can offer (10 rows); Malayalam and others would need a second list.
 
 - **Text:** every question, button, list, reply, alert and crop advice line comes from a fixed translation file per language (`backend/src/i18n/<code>.json`), checked by tests to have every string, the same placeholders and button lengths WhatsApp accepts. Nothing is machine-translated when an alert is sent. **These translations have not been reviewed by native speakers yet. Before real farmers use them, a native speaker of each language (ideally one who knows farming words) should read their file.** Hindi stays exactly as before.
-- **Voice:** Hindi and English are spoken by Amazon Polly (Kajal, `hi-IN` and `en-IN`). Polly has no voice for the other eight, so they are spoken by [Bhashini](https://bhashini.gov.in/), the Government of India's language platform, through its text-to-speech API. Bhashini returns WAV, which WhatsApp doesn't accept, so it is turned into MP3 with the LAME encoder (`lameenc`) and sent as an audio message. Which languages Bhashini speaks is read from its own API at run time, not assumed.
-- **Fallback:** if the Bhashini key isn't set, a language isn't offered, or Bhashini is slow or down, the farmer still gets the text in their language, with the Hindi voice note in place of their own.
+- **Voice:** Hindi and English are spoken by Amazon Polly (Kajal, `hi-IN` and `en-IN`). Polly has no voice for the other eight, so they are spoken by [Sarvam AI](https://www.sarvam.ai/)'s **Bulbul** text-to-speech model (`bulbul:v3`, female voice `ishita`), which covers all eight, Odia included. Sarvam returns MP3, which is sent as a WhatsApp audio message.
+- **Fallback:** if the Sarvam key isn't set, or Sarvam is slow, down or out of credit, the farmer still gets the text in their language, with the Hindi voice note in place of their own.
 - **Typing a crop** works in every script (for example ਕਣਕ, உருளைக்கிழங்கு, ઘઉં). **Voice notes from the farmer** are still transcribed as Hindi only (`hi-IN`), and the language list itself is spoken in Hindi.
 
 **WhatsApp's 24-hour rule.** WhatsApp lets a business send free-form messages only within 24 hours of the farmer's last message. Outside that window Himrakshak sends nothing, unless a Meta-approved message template is set in the `WhatsAppAlertTemplate` parameter (empty by default). So today a farmer gets the evening alert if they wrote in the last 24 hours. Getting a template approved, and moving from Meta's test number to a real one, are the next steps before this could serve farmers at scale.
@@ -92,7 +92,7 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
 | Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for the farmer's crop |
 | Amazon Polly | Hindi voice notes (MP3 for the app, OGG/Opus for WhatsApp) |
 | Amazon Transcribe | Hindi speech to text for the crop and village in a WhatsApp voice note |
-| AWS Systems Manager Parameter Store | The WhatsApp and Bhashini secrets, as SecureString parameters |
+| AWS Systems Manager Parameter Store | The WhatsApp and Sarvam secrets, as SecureString parameters |
 | Amazon S3 | Voice notes, shared through 1-hour presigned links, deleted after 30 days |
 | Amazon EventBridge | Hands a finished Transcribe job to Lambda |
 | Amazon Location Service | The map (Standard style, API key) |
@@ -200,22 +200,20 @@ The stack deploys without WhatsApp set up, and the website works either way.
 
 4. In Meta, **WhatsApp → Configuration → Webhook**: paste the stack's `WhatsAppWebhookUrl` output as the callback URL, the verify token from step 3, then subscribe to the `messages` field.
 
-### 5. Regional-language voice with Bhashini (optional)
+### 5. Regional-language voice with Sarvam (optional)
 
 Without this, farmers who pick a language other than Hindi or English get the text in their language and the Hindi voice note.
 
-1. Register at [bhashini.gov.in/ulca/user/register](https://bhashini.gov.in/ulca/user/register), verify the email, then sign in.
-2. Open **My Profile**. Copy the **User ID** shown there.
-3. Under the API key section, choose **Generate**, give the app a lower-case name such as `himrakshak`, and copy the **API key**.
-4. Put both in SSM Parameter Store as SecureString. They never go in Git:
+1. Sign up on the Sarvam dashboard at [indus.sarvam.ai](https://indus.sarvam.ai/). New verified accounts get ₹100 of free credit; Bulbul v3 costs ₹3 per 1,000 characters, so that covers the demo many times over.
+2. Open **API Keys** and create a key. Copy it straight away: the dashboard shows it only once.
+3. Put it in SSM Parameter Store as SecureString. It never goes in Git:
 
    ```bash
-   read -s U && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/bhashini/user-id --value "$U"
-   read -s K && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/bhashini/api-key --value "$K"
-   unset U K
+   read -s K && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/sarvam/api-key --value "$K"
+   unset K
    ```
 
-The Lambdas read them within 5 minutes; no redeploy is needed once this version of the stack is deployed. To use another path, set the `BhashiniSsmPrefix` parameter.
+The Lambdas read it within 5 minutes; no redeploy is needed once this version of the stack is deployed. To use another path, set the `SarvamSsmPrefix` parameter.
 
 ### Run the app locally
 
@@ -268,7 +266,6 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
 - Maps by Amazon Location Service, rendered with [MapLibre GL JS](https://maplibre.org/)
 - Hindi font: Noto Sans Devanagari
-- Regional-language speech by [Bhashini](https://bhashini.gov.in/), Ministry of Electronics and IT, Government of India (text-to-speech API)
-- MP3 encoding by [LAME](https://lame.sourceforge.io/), through the [lameenc](https://pypi.org/project/lameenc/) Python package (LGPL)
+- Regional-language speech by [Sarvam AI](https://www.sarvam.ai/) (Bulbul text-to-speech API)
 - Fonts for the other scripts come from the farmer's own phone; the translation files are our own and still need a native speaker's review
 - Crop frost advice from ICAR-CRIDA, IMD, GBPUAT Pantnagar (Gramin Krishi Mausam Sewa) and ICAR-CPRI advisories, listed in [Where the crop advice comes from](#where-the-crop-advice-comes-from)

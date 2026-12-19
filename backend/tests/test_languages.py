@@ -1,50 +1,36 @@
-"""Regional languages: the language list, the translation files, Bhashini voice and the Hindi fallback.
+"""Regional languages: the language list, the translation files, Sarvam voice and the Hindi fallback.
 
-Reuses the WhatsApp fakes from test_whatsapp.py. Bhashini and the MP3 encoder
-are replaced by fakes too, so nothing here calls Bhashini, Meta or AWS.
+Reuses the WhatsApp fakes from test_whatsapp.py. Sarvam is replaced by a fake
+too, so nothing here calls Sarvam, Meta or AWS.
 """
 import base64
-import io
 import json
 import re
-import sys
 import types
-import wave
 
 import pytest
 
 from alerts import crop_advice, notify_whatsapp
-from whatsapp import audio, bhashini, crops, flow, i18n, pictures, spoken, texts, users
+from whatsapp import crops, flow, i18n, pictures, sarvam, spoken, texts, users
 from test_whatsapp import (NOW, PHONE, _alert_farm, aws, location_msg, tap_msg,  # noqa: F401
                            text_msg, wa)
 
 REGIONAL = ["bn", "mr", "te", "ta", "gu", "kn", "pa", "or"]
 
 
-def tiny_wav():
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(22050)
-        w.writeframes(b"\x00\x00" * 2205)
-    return buf.getvalue()
-
-
 @pytest.fixture
 def speech(monkeypatch):
-    """Bhashini answers with a WAV, and the encoder turns it into 'MP3'."""
+    """Sarvam answers with an MP3."""
     calls = []
 
     def fake_tts(text, lang):
         calls.append((lang, text))
         if speech.fail:
-            raise bhashini.BhashiniError("down")
-        return tiny_wav()
+            raise sarvam.SarvamError("down")
+        return b"ID3-fake-mp3"
 
     speech.fail = False
-    monkeypatch.setattr(bhashini, "tts", fake_tts)
-    monkeypatch.setattr(audio, "wav_to_mp3", lambda wav: b"ID3-fake-mp3")
+    monkeypatch.setattr(sarvam, "tts", fake_tts)
     speech.calls = calls
     return speech
 
@@ -139,7 +125,7 @@ def test_tapping_a_language_stores_it_and_the_welcome_comes_in_that_language(aws
     assert pick(wa, "ta") == "language_set"
     assert users.get(PHONE)["lang"] == "ta"
     assert wa.sent[-1][0] == "location_request" and wa.sent[-1][2].startswith("வணக்கம் Ramesh!")
-    assert wa.sent[-2][0] == "audio" and wa.sent[-2][3] is False  # Bhashini MP3, sent as audio
+    assert wa.sent[-2][0] == "audio" and wa.sent[-2][3] is False  # Sarvam MP3, sent as audio
     assert wa.uploads[-1][0] == "audio/mpeg"
     assert speech.calls[-1] == ("ta", i18n.t("ta", "spoken_welcome"))
 
@@ -162,7 +148,7 @@ def test_english_is_spoken_by_polly_in_indian_english(aws, wa):
     assert wa.polly.calls[-1]["LanguageCode"] == "en-IN" and wa.sent[-2][3] is True
 
 
-def test_when_bhashini_fails_the_text_stays_and_the_voice_comes_in_hindi(aws, wa, speech):
+def test_when_sarvam_fails_the_text_stays_and_the_voice_comes_in_hindi(aws, wa, speech):
     speech.fail = True
     pick(wa, "bn")
     assert wa.sent[-1][2].startswith("নমস্কার Ramesh!")  # Bengali text
@@ -170,13 +156,13 @@ def test_when_bhashini_fails_the_text_stays_and_the_voice_comes_in_hindi(aws, wa
     assert wa.polly.calls[-1]["Text"] == spoken.SCRIPTS["welcome"]
 
 
-def test_without_a_bhashini_key_the_voice_falls_back_to_hindi(aws, wa, monkeypatch):
-    bhashini.reset()
-    monkeypatch.setattr(bhashini, "_credentials", lambda: {})
+def test_without_a_sarvam_key_the_voice_falls_back_to_hindi(aws, wa, monkeypatch):
+    sarvam.reset()
+    monkeypatch.setattr(sarvam, "_api_key", lambda: "")
     pick(wa, "kn")
     assert wa.sent[-2][3] is True and wa.polly.calls[-1]["Text"] == spoken.SCRIPTS["welcome"]
     assert wa.sent[-1][2].startswith("ನಮಸ್ಕಾರ")
-    bhashini.reset()
+    sarvam.reset()
 
 
 def test_skipping_the_list_goes_on_in_hindi(aws, wa):
@@ -240,7 +226,7 @@ def test_alert_comes_in_the_farmers_language_with_crop_advice_and_voice(aws, wa,
     assert speech.calls[-1][0] == "te" and "బంగాళదుంప" in speech.calls[-1][1]
 
 
-def test_alert_voice_falls_back_to_the_hindi_note_when_bhashini_fails(aws, wa, speech, monkeypatch):
+def test_alert_voice_falls_back_to_the_hindi_note_when_sarvam_fails(aws, wa, speech, monkeypatch):
     farm_id = _registered_in(wa, "or", monkeypatch)
     speech.fail = True
     assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "sent"
@@ -262,17 +248,7 @@ def test_hindi_farmers_still_get_the_pipelines_own_lines(aws, wa, monkeypatch):
     assert "• आज रात खेत में हल्की सिंचाई करें।" in wa.sent[-2][2]
 
 
-# --- Bhashini client --------------------------------------------------------------
-
-CONFIG_ANSWER = {
-    "languages": [{"sourceLanguage": "ta", "targetLanguageList": []}],
-    "pipelineResponseConfig": [{"taskType": "tts", "config": [
-        {"serviceId": "ai4bharat/indic-tts--gpu-t4", "modelId": "m1",
-         "language": {"sourceLanguage": "ta"}, "supportedVoices": ["male", "female"]}]}],
-    "pipelineInferenceAPIEndPoint": {"callbackUrl": "https://dhruva.example/services/inference/pipeline",
-                                     "inferenceApiKey": {"name": "Authorization", "value": "infer-key"}},
-}
-
+# --- Sarvam client ----------------------------------------------------------------
 
 class FakeSSM:
     def __init__(self, values):
@@ -286,88 +262,84 @@ class FakeSSM:
 
 @pytest.fixture
 def client(monkeypatch):
-    bhashini.reset()
-    ssm = FakeSSM({"/himrakshak/bhashini/user-id": "uid-1", "/himrakshak/bhashini/api-key": "key-1"})
-    monkeypatch.setattr(bhashini, "_ssm", ssm)
-    monkeypatch.delenv("BHASHINI_SSM_PREFIX", raising=False)
+    sarvam.reset()
+    ssm = FakeSSM({"/himrakshak/sarvam/api-key": "key-1"})
+    monkeypatch.setattr(sarvam, "_ssm", ssm)
+    monkeypatch.delenv("SARVAM_SSM_PREFIX", raising=False)
     posts = []
 
-    def fake_post(url, headers, body, timeout):
-        posts.append((url, headers, body))
-        if url == bhashini.CONFIG_URL:
-            return CONFIG_ANSWER
-        return {"pipelineResponse": [{"taskType": "tts", "audio": [
-            {"audioContent": base64.b64encode(b"RIFF-wav").decode()}]}]}
+    def fake_post(body, key):
+        posts.append((body, key))
+        return {"request_id": "r1", "audios": [base64.b64encode(b"ID3-mp3").decode()]}
 
-    monkeypatch.setattr(bhashini, "_post", fake_post)
+    monkeypatch.setattr(sarvam, "_post", fake_post)
     yield types.SimpleNamespace(ssm=ssm, posts=posts)
-    bhashini.reset()
+    sarvam.reset()
 
 
-def test_bhashini_reads_its_key_from_ssm_securestring_and_follows_the_two_step_api(client):
-    assert bhashini.tts("வணக்கம்", "ta") == b"RIFF-wav"
-    assert client.ssm.asked[0] == (("/himrakshak/bhashini/user-id", "/himrakshak/bhashini/api-key"), True)
-    (url1, h1, b1), (url2, h2, b2) = client.posts
-    assert url1 == bhashini.CONFIG_URL and h1 == {"userID": "uid-1", "ulcaApiKey": "key-1"}
-    assert b1["pipelineTasks"][0] == {"taskType": "tts", "config": {"language": {"sourceLanguage": "ta"}}}
-    assert url2 == CONFIG_ANSWER["pipelineInferenceAPIEndPoint"]["callbackUrl"]
-    assert h2 == {"Authorization": "infer-key"}
-    assert b2["pipelineTasks"][0]["config"] == {"language": {"sourceLanguage": "ta"},
-                                                "serviceId": "ai4bharat/indic-tts--gpu-t4", "gender": "female"}
-    assert b2["inputData"]["input"] == [{"source": "வணக்கம்"}]
+def test_sarvam_reads_its_key_from_ssm_securestring_and_asks_for_mp3(client):
+    assert sarvam.tts("வணக்கம்", "ta") == b"ID3-mp3"
+    assert client.ssm.asked[0] == (("/himrakshak/sarvam/api-key",), True)
+    body, key = client.posts[0]
+    assert key == "key-1"
+    assert body == {"text": "வணக்கம்", "language_code": "ta-IN", "model": "bulbul:v3", "speaker": "ishita",
+                    "output_audio_codec": "mp3", "speech_sample_rate": 22050, "enable_preprocessing": True}
 
 
-def test_bhashini_config_is_cached(client):
-    bhashini.tts("a", "ta")
-    bhashini.tts("b", "ta")
-    assert [p[0] for p in client.posts].count(bhashini.CONFIG_URL) == 1
+def test_sarvam_uses_od_in_for_odia_and_covers_every_regional_language(client):
+    sarvam.tts("ନମସ୍କାର", "or")
+    assert client.posts[-1][0]["language_code"] == "od-IN"
+    for code in i18n.CODES:
+        assert code in sarvam.LANGUAGE_CODES
 
 
-def test_bhashini_refuses_a_language_its_pipeline_doesnt_list(client):
-    with pytest.raises(bhashini.BhashiniError):
-        bhashini.tts("x", "or")
+def test_sarvam_key_is_cached(client):
+    sarvam.tts("a", "ta")
+    sarvam.tts("b", "te")
+    assert len(client.ssm.asked) == 1
 
 
-def test_bhashini_without_credentials_is_not_configured(client, monkeypatch):
-    bhashini.reset()
-    monkeypatch.setattr(bhashini, "_ssm", FakeSSM({}))
-    assert not bhashini.configured()
-    with pytest.raises(bhashini.BhashiniError, match="not configured"):
-        bhashini.tts("x", "ta")
-
-
-def test_bhashini_backs_off_after_a_failure(client, monkeypatch):
-    monkeypatch.setattr(bhashini, "_post", lambda *a: (_ for _ in ()).throw(bhashini.BhashiniError("HTTP 500")))
-    with pytest.raises(bhashini.BhashiniError):
-        bhashini.tts("x", "ta")
-    with pytest.raises(bhashini.BhashiniError, match="recently failed"):
-        bhashini.tts("x", "ta")
-
-
-# --- WAV to MP3 ---------------------------------------------------------------------
-
-def test_wav_to_mp3_uses_lameenc(monkeypatch):
+def test_sarvam_sends_the_key_in_its_header(monkeypatch):
     seen = {}
 
-    class Encoder:
-        def set_bit_rate(self, v): seen["bit_rate"] = v  # noqa: E704
-        def set_in_sample_rate(self, v): seen["rate"] = v  # noqa: E704
-        def set_channels(self, v): seen["channels"] = v  # noqa: E704
-        def set_quality(self, v): seen["quality"] = v  # noqa: E704
-        def encode(self, pcm): seen["pcm"] = len(pcm); return b"ID3"  # noqa: E702,E704
-        def flush(self): return b"-end"  # noqa: E704
+    class Response:
+        def __enter__(self): return self  # noqa: E704
+        def __exit__(self, *a): return False  # noqa: E704
+        def read(self): return json.dumps({"audios": ["SUQz"]}).encode()  # noqa: E704
 
-    monkeypatch.setitem(sys.modules, "lameenc", types.SimpleNamespace(Encoder=Encoder))
-    assert audio.wav_to_mp3(tiny_wav()) == b"ID3-end"
-    assert seen == {"bit_rate": 64, "rate": 22050, "channels": 1, "quality": 2, "pcm": 4410}
+    def fake_urlopen(request, timeout):
+        seen.update(url=request.full_url, headers=dict(request.header_items()), timeout=timeout)
+        return Response()
+
+    monkeypatch.setattr(sarvam.urllib.request, "urlopen", fake_urlopen)
+    assert sarvam._post({"text": "x"}, "key-1") == {"audios": ["SUQz"]}
+    assert seen["url"] == "https://api.sarvam.ai/text-to-speech"
+    assert seen["headers"]["Api-subscription-key"] == "key-1"
 
 
-def test_wav_to_mp3_says_so_when_it_cannot(monkeypatch):
-    monkeypatch.setitem(sys.modules, "lameenc", None)
-    with pytest.raises(audio.AudioError):
-        audio.wav_to_mp3(tiny_wav())
-    with pytest.raises(audio.AudioError):
-        audio.wav_to_mp3(b"not a wav")
+def test_sarvam_without_a_key_is_not_configured(client, monkeypatch):
+    sarvam.reset()
+    monkeypatch.setattr(sarvam, "_ssm", FakeSSM({}))
+    assert not sarvam.configured()
+    with pytest.raises(sarvam.SarvamError, match="not configured"):
+        sarvam.tts("x", "ta")
+
+
+def test_sarvam_backs_off_after_a_failure(client, monkeypatch):
+    def broken(body, key):
+        raise sarvam.SarvamError("HTTP 500")
+
+    monkeypatch.setattr(sarvam, "_post", broken)
+    with pytest.raises(sarvam.SarvamError):
+        sarvam.tts("x", "ta")
+    with pytest.raises(sarvam.SarvamError, match="recently failed"):
+        sarvam.tts("x", "ta")
+
+
+def test_sarvam_answer_without_audio_is_an_error(client, monkeypatch):
+    monkeypatch.setattr(sarvam, "_post", lambda body, key: {"request_id": "r", "audios": []})
+    with pytest.raises(sarvam.SarvamError):
+        sarvam.tts("x", "ta")
 
 
 def test_translation_files_hold_no_links_or_numbers_to_call():

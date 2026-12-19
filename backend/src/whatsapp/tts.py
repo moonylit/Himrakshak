@@ -2,11 +2,11 @@
 
   hi  Amazon Polly, Kajal (hi-IN), OGG/Opus, sent as a voice note
   en  Amazon Polly, Kajal (en-IN), OGG/Opus, sent as a voice note
-  bn mr te ta gu kn pa or   Bhashini TTS (WAV), turned into MP3, sent as an audio file
+  bn mr te ta gu kn pa or   Sarvam Bulbul (MP3), sent as an audio message
 
 Raises on any failure; callers send the Hindi voice note instead.
 """
-from whatsapp import audio, bhashini
+from whatsapp import sarvam
 
 POLLY_LANGUAGES = {"hi": "hi-IN", "en": "en-IN"}
 
@@ -18,5 +18,4 @@ def synthesize(text, lang):
 
         return (deliver.speak(text, language_code=POLLY_LANGUAGES[lang]),
                 "audio/ogg", "himrakshak-voice.ogg", True)
-    wav = bhashini.tts(text, lang)
-    return audio.wav_to_mp3(wav), "audio/mpeg", "himrakshak-voice.mp3", False
+    return sarvam.tts(text, lang), "audio/mpeg", "himrakshak-voice.mp3", False
