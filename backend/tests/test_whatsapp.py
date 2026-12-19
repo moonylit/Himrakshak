@@ -109,6 +109,12 @@ class FakeTranscribe:
         return {}
 
 
+@pytest.fixture(autouse=True)
+def meta_provider(monkeypatch):
+    """These tests cover Meta's Cloud API; Twilio's sandbox is tested in test_twilio.py."""
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "meta")
+
+
 @pytest.fixture
 def aws(monkeypatch):
     with mock_aws():
@@ -136,6 +142,7 @@ def aws(monkeypatch):
 @pytest.fixture
 def wa(monkeypatch):
     """WhatsApp configured, with Meta replaced by a recorder."""
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "meta")  # Twilio has its own tests (test_twilio.py)
     monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1551703414696517")
     monkeypatch.delenv("WHATSAPP_ALERT_TEMPLATE", raising=False)
     monkeypatch.setattr(config, "secret", lambda name: SECRETS.get(name, ""))
