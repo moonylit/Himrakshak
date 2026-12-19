@@ -40,14 +40,23 @@ The standard frost advice is cheap: a light irrigation in the evening, covering 
 
 A farmer without the app can sign up and get alerts on WhatsApp (Meta's WhatsApp Cloud API, called from Lambda):
 
-1. They message the Himrakshak number and get WhatsApp's own **Send location** button: one tap from the field shares the farm's location, with nothing to read or type. (If a phone can't show the button, the bot explains the 📎 → Location steps instead.)
+1. Their first message brings a **list of 10 languages**, each written in its own script (हिन्दी, English, বাংলা, मराठी, తెలుగు, தமிழ், ગુજરાતી, ಕನ್ನಡ, ਪੰਜਾਬੀ, ଓଡ଼ିଆ). One tap picks the language, and everything after it, text and voice, comes in that language. Then they get WhatsApp's own **Send location** button: one tap from the field shares the farm's location, with nothing to read or type. (If a phone can't show the button, the bot explains the 📎 → Location steps instead.)
 2. They **tap the picture of their crop**: wheat, potato, mustard, gram (chana), peas, tomato and other vegetables each come as a picture with one button. A list under them adds cauliflower, cabbage, brinjal, chilli, onion, garlic, lentil and barley, and its "fruit and more" row opens a second list with banana, papaya, mango, guava, kinnow or lemon, apple, rajma and spinach. That is 23 crops, each one or two taps away, and both lists end with "another crop" for anything else. WhatsApp allows 10 rows in a list, which is why there are two. These are the winter crops the frost advisories we draw on name. The pictures are our own drawings (`backend/scripts/draw_crop_pictures.py`). Typing the crop still works, and so does saying it in a Hindi voice note, which Amazon Transcribe (`hi-IN`) turns into text; the recording and transcript are deleted as soon as the farm is saved.
 3. The farm joins the same `Farms` table and the same 6 PM run, and shows on the map like any other.
-4. On a red or amber night, the farmer gets the Hindi tips as a message plus a **WhatsApp voice note** in Kajal's voice (Polly, OGG/Opus). If that voice note can't be made, the saved MP3 is sent; if neither works, the text still goes.
+4. On a red or amber night, the farmer gets the tips for their crop as a message plus a **voice message** in their language. If that voice can't be made, they get the Hindi voice note in Kajal's voice (Polly, OGG/Opus); if that fails too, the saved MP3 is sent; if nothing works, the text still goes.
 
-Every question in that sign-up, and the "farm saved" reply, also comes first as a short **Hindi voice note** in Kajal's voice, so a farmer who can't read can just press play. The text still goes under it, and if the voice note can't be made the text goes alone. Each fixed question is made by Polly and uploaded to WhatsApp once, then reused for a day.
+Every question in that sign-up, and the "farm saved" reply, also comes first as a short **voice message**, so a farmer who can't read can just press play. The text still goes under it, and if no voice can be made the text goes alone. Each fixed question is spoken once and uploaded to WhatsApp, then reused for a day.
 
-**STOP** turns alerts off and **START** turns them back on. Any new message from a registered farmer resends tonight's alert.
+**STOP** turns alerts off and **START** turns them back on. Typing **language** (or भाषा, ভাষা, மொழி and so on) brings the language list back. Any new message from a registered farmer resends tonight's alert.
+
+### In the farmer's language
+
+Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, English, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Punjabi and Odia. That is the most a single WhatsApp list can offer (10 rows); Malayalam and others would need a second list.
+
+- **Text:** every question, button, list, reply, alert and crop advice line comes from a fixed translation file per language (`backend/src/i18n/<code>.json`), checked by tests to have every string, the same placeholders and button lengths WhatsApp accepts. Nothing is machine-translated when an alert is sent. **These translations have not been reviewed by native speakers yet. Before real farmers use them, a native speaker of each language (ideally one who knows farming words) should read their file.** Hindi stays exactly as before.
+- **Voice:** Hindi and English are spoken by Amazon Polly (Kajal, `hi-IN` and `en-IN`). Polly has no voice for the other eight, so they are spoken by [Bhashini](https://bhashini.gov.in/), the Government of India's language platform, through its text-to-speech API. Bhashini returns WAV, which WhatsApp doesn't accept, so it is turned into MP3 with the LAME encoder (`lameenc`) and sent as an audio message. Which languages Bhashini speaks is read from its own API at run time, not assumed.
+- **Fallback:** if the Bhashini key isn't set, a language isn't offered, or Bhashini is slow or down, the farmer still gets the text in their language, with the Hindi voice note in place of their own.
+- **Typing a crop** works in every script (for example ਕਣਕ, உருளைக்கிழங்கு, ઘઉં). **Voice notes from the farmer** are still transcribed as Hindi only (`hi-IN`), and the language list itself is spoken in Hindi.
 
 **WhatsApp's 24-hour rule.** WhatsApp lets a business send free-form messages only within 24 hours of the farmer's last message. Outside that window Himrakshak sends nothing, unless a Meta-approved message template is set in the `WhatsAppAlertTemplate` parameter (empty by default). So today a farmer gets the evening alert if they wrote in the last 24 hours. Getting a template approved, and moving from Meta's test number to a real one, are the next steps before this could serve farmers at scale.
 <!-- TODO before submit: say here whether the WhatsApp flow was tested live on a phone. Until then it is tested only against mocks. -->
@@ -83,7 +92,7 @@ Every question in that sign-up, and the "farm saved" reply, also comes first as 
 | Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for the farmer's crop |
 | Amazon Polly | Hindi voice notes (MP3 for the app, OGG/Opus for WhatsApp) |
 | Amazon Transcribe | Hindi speech to text for the crop and village in a WhatsApp voice note |
-| AWS Systems Manager Parameter Store | The WhatsApp secrets, as SecureString parameters |
+| AWS Systems Manager Parameter Store | The WhatsApp and Bhashini secrets, as SecureString parameters |
 | Amazon S3 | Voice notes, shared through 1-hour presigned links, deleted after 30 days |
 | Amazon EventBridge | Hands a finished Transcribe job to Lambda |
 | Amazon Location Service | The map (Standard style, API key) |
@@ -191,6 +200,23 @@ The stack deploys without WhatsApp set up, and the website works either way.
 
 4. In Meta, **WhatsApp → Configuration → Webhook**: paste the stack's `WhatsAppWebhookUrl` output as the callback URL, the verify token from step 3, then subscribe to the `messages` field.
 
+### 5. Regional-language voice with Bhashini (optional)
+
+Without this, farmers who pick a language other than Hindi or English get the text in their language and the Hindi voice note.
+
+1. Register at [bhashini.gov.in/ulca/user/register](https://bhashini.gov.in/ulca/user/register), verify the email, then sign in.
+2. Open **My Profile**. Copy the **User ID** shown there.
+3. Under the API key section, choose **Generate**, give the app a lower-case name such as `himrakshak`, and copy the **API key**.
+4. Put both in SSM Parameter Store as SecureString. They never go in Git:
+
+   ```bash
+   read -s U && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/bhashini/user-id --value "$U"
+   read -s K && aws ssm put-parameter --region ap-south-1 --type SecureString --overwrite --name /himrakshak/bhashini/api-key --value "$K"
+   unset U K
+   ```
+
+The Lambdas read them within 5 minutes; no redeploy is needed once this version of the stack is deployed. To use another path, set the `BhashiniSsmPrefix` parameter.
+
 ### Run the app locally
 
 ```bash
@@ -242,4 +268,7 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
 - Maps by Amazon Location Service, rendered with [MapLibre GL JS](https://maplibre.org/)
 - Hindi font: Noto Sans Devanagari
+- Regional-language speech by [Bhashini](https://bhashini.gov.in/), Ministry of Electronics and IT, Government of India (text-to-speech API)
+- MP3 encoding by [LAME](https://lame.sourceforge.io/), through the [lameenc](https://pypi.org/project/lameenc/) Python package (LGPL)
+- Fonts for the other scripts come from the farmer's own phone; the translation files are our own and still need a native speaker's review
 - Crop frost advice from ICAR-CRIDA, IMD, GBPUAT Pantnagar (Gramin Krishi Mausam Sewa) and ICAR-CPRI advisories, listed in [Where the crop advice comes from](#where-the-crop-advice-comes-from)
