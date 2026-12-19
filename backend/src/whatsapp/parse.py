@@ -1,6 +1,7 @@
 """Turn a WhatsApp webhook payload into a flat list of incoming messages.
 
-Status updates (sent, delivered, read) carry no "messages" and are ignored.
+Status updates (sent, delivered, read, failed) carry no "messages"; they are
+read separately by status_updates(), which keeps no phone number.
 A tap on a reply button or list row comes back as type "interactive" with
 "choice" (the id we gave it) and "text" (its title).
 """
@@ -47,4 +48,25 @@ def incoming_messages(payload):
                     item["choice"] = str(choice.get("id") or "")
                     item["text"] = str(choice.get("title") or "")
                 out.append(item)
+    return out
+
+
+def status_updates(payload):
+    """Meta's delivery reports for messages we sent: id, status and any errors.
+
+    The recipient's number is left out on purpose, so these can go in the logs.
+    """
+    out = []
+    for entry in (payload or {}).get("entry") or []:
+        for change in entry.get("changes") or []:
+            if change.get("field") != "messages":
+                continue
+            for st in (change.get("value") or {}).get("statuses") or []:
+                errors = []
+                for err in st.get("errors") or []:
+                    details = ((err.get("error_data") or {}).get("details") or err.get("message") or "")
+                    errors.append({"code": err.get("code"), "title": str(err.get("title") or "")[:200],
+                                   "details": str(details)[:300]})
+                out.append({"id": str(st.get("id") or ""), "status": str(st.get("status") or ""),
+                            "errors": errors})
     return out

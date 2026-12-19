@@ -58,6 +58,7 @@ def _send(to, message):
     payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, **message}
     result = _post_json(f"{config.phone_number_id()}/messages", payload)
     ids = [m.get("id") for m in result.get("messages", [])]
+    logger.info("whatsapp sent type=%s id=%s", message.get("type"), ids[0] if ids else None)
     return ids[0] if ids else None
 
 
