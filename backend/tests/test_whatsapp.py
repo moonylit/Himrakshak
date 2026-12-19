@@ -171,8 +171,18 @@ def voice_msg(mid):
             "audio": {"id": "media-in-1", "mime_type": "audio/ogg; codecs=opus", "voice": True}}
 
 
+def begin(rec, lang="hi"):
+    """First message (the language list comes back), then a tap on a language.
+    What the list sent is cleared, so each test sees sign-up from the welcome on."""
+    assert flow.handle(text_msg("hi", "m0"), now=NOW) == "asked_language"
+    rec.sent.clear()
+    rec.uploads.clear()
+    rec.polly.calls.clear()
+    return flow.handle(tap_msg("m1", f"lang:{lang}", lang), now=NOW)
+
+
 def sign_up(rec, crop_text="aloo"):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(rec)
     flow.handle(location_msg("m2"), now=NOW)
     return flow.handle(text_msg(crop_text, "m3"), now=NOW)
 
@@ -238,7 +248,7 @@ def kinds(rec):
 
 
 def test_every_sign_up_question_comes_as_a_hindi_voice_note_first(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert kinds(wa) == ["audio", "location_request"]
     flow.handle(location_msg("m2"), now=NOW)
     assert kinds(wa)[2:4] == ["audio", "text"]  # then the crop pictures
@@ -253,7 +263,7 @@ def test_every_sign_up_question_comes_as_a_hindi_voice_note_first(aws, wa):
 
 
 def test_the_same_question_is_uploaded_once_and_reused(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(text_msg("hello", "m2"), now=NOW)
     flow.handle(text_msg("aloo", "m3"), now=NOW)  # still no location: asked again
     oggs = [u for u in wa.uploads if u[0] == "audio/ogg"]  # pictures are image/jpeg
@@ -280,7 +290,7 @@ def test_questions_still_go_as_text_when_the_voice_note_fails(aws, wa, break_it)
 
 
 def test_wrong_answers_are_spoken_too(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert flow.handle(location_msg("m2", lat=51.5, lon=-0.12), now=NOW) == "outside_india"
     flow.handle(location_msg("m3"), now=NOW)
     assert flow.handle(text_msg("kuch nahi pata", "m4"), now=NOW) == "crop_not_understood"
@@ -298,7 +308,7 @@ def test_spoken_scripts_are_short_and_have_nothing_unreadable():
 
 def test_sign_up_by_location_then_typed_crop_saves_a_farm(aws, wa):
     ddb, _ = aws
-    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert begin(wa) == "language_set"
     assert "नमस्ते Ramesh जी" in wa.texts()[-1]
     assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
     assert flow.handle(text_msg("aloo", "m3"), now=NOW) == "registered"
@@ -323,19 +333,19 @@ def test_farms_api_never_returns_the_phone_number(aws, wa):
 
 
 def test_text_before_location_asks_for_location_again(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert flow.handle(text_msg("aloo", "m2"), now=NOW) == "asked_location"
     assert wa.texts()[-1].startswith("पहले अपने खेत की लोकेशन")
 
 
 def test_location_outside_india_is_refused(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert flow.handle(location_msg("m2", lat=51.5, lon=-0.12), now=NOW) == "outside_india"
     assert users.get(PHONE)["step"] == "awaiting_location"
 
 
 def test_unknown_crop_echoes_what_was_heard(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(text_msg("kuch nahi pata", "m3"), now=NOW) == "crop_not_understood"
     assert "हमने सुना: \"kuch nahi pata\"" in wa.texts()[-1]
@@ -343,9 +353,9 @@ def test_unknown_crop_echoes_what_was_heard(aws, wa):
 
 
 def test_duplicate_delivery_is_ignored(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     before = len(wa.sent)
-    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "duplicate"
+    assert flow.handle(tap_msg("m1", "lang:hi", "hi"), now=NOW) == "duplicate"
     assert len(wa.sent) == before
 
 
@@ -368,7 +378,7 @@ def test_new_location_after_sign_up_moves_the_farm(aws, wa):
 
 def test_voice_note_starts_a_hindi_transcription_job(aws, wa):
     _, s3 = aws
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(voice_msg("m3"), now=NOW) == "transcribing"
     job = wa.transcribe.started[0]
@@ -390,7 +400,7 @@ def _finish_job(s3, job, transcript, status="COMPLETED"):
 
 def test_finished_transcript_registers_the_farm_and_deletes_the_recording(aws, wa):
     ddb, s3 = aws
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     flow.handle(voice_msg("m3"), now=NOW)
     job = wa.transcribe.started[0]["TranscriptionJobName"]
@@ -406,7 +416,7 @@ def test_finished_transcript_registers_the_farm_and_deletes_the_recording(aws, w
 
 def test_failed_transcription_asks_again(aws, wa):
     _, s3 = aws
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     flow.handle(voice_msg("m3"), now=NOW)
     job = wa.transcribe.started[0]["TranscriptionJobName"]
@@ -417,7 +427,7 @@ def test_failed_transcription_asks_again(aws, wa):
 
 def test_other_and_stale_jobs_are_ignored(aws, wa):
     assert transcribed.handler({"detail": {"TranscriptionJobName": "someone-elses-job"}}) == {"status": "ignored"}
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert _finish_job(aws[1], f"hk-{PHONE}-1", "आलू") == {"status": "stale"}
     assert aws[0].Table("Farms").scan()["Items"] == []
 
@@ -452,7 +462,7 @@ def test_webhook_rejects_bad_signature_and_handles_good_one(aws, wa):
     assert _post(body, secret="forged")["statusCode"] == 401
     assert wa.sent == []
     assert _post(body, b64=True)["statusCode"] == 200
-    assert "नमस्ते Ramesh जी" in wa.texts()[-1]
+    assert wa.sent[-1][0] == "list" and ("lang:ta", "தமிழ்") in wa.sent[-1][4]  # the language list
 
 
 def test_webhook_does_nothing_when_whatsapp_is_not_configured(aws, wa, monkeypatch):
@@ -600,7 +610,7 @@ def test_missing_secrets_turn_whatsapp_off_quietly(monkeypatch):
 # --- one-tap location button ------------------------------------------------------------
 
 def test_welcome_comes_with_the_one_tap_location_button(aws, wa):
-    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert begin(wa) == "language_set"
     kind, to, body = wa.sent[-1]
     assert kind == "location_request" and to == PHONE
     assert "नमस्ते Ramesh जी" in body and "नीचे का बटन" in body
@@ -608,7 +618,7 @@ def test_welcome_comes_with_the_one_tap_location_button(aws, wa):
 
 
 def test_asking_again_and_outside_india_also_use_the_button(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(text_msg("aloo", "m2"), now=NOW)
     assert wa.sent[-1][0] == "location_request"
     flow.handle(location_msg("m3", lat=51.5, lon=-0.12), now=NOW)
@@ -617,7 +627,7 @@ def test_asking_again_and_outside_india_also_use_the_button(aws, wa):
 
 def test_location_button_falls_back_to_text_when_whatsapp_refuses_it(aws, wa):
     wa.fail_interactive.add("location")
-    assert flow.handle(text_msg("hi", "m1"), now=NOW) == "asked_location"
+    assert begin(wa) == "language_set"
     assert wa.kinds() == ["audio", "text"]  # the voice note, then the old text
     assert "📎 दबाएँ → Location" in wa.texts()[-1]
 
@@ -647,7 +657,7 @@ def test_parse_reads_button_and_list_taps():
 
 
 def test_location_is_followed_by_a_picture_card_per_crop_and_a_list(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
     cards = [s for s in wa.sent if s[0] == "buttons"]
     assert [c[3][0][0] for c in cards] == ["crop:wheat", "crop:potato", "crop:mustard", "crop:chickpea",
@@ -663,7 +673,7 @@ def test_location_is_followed_by_a_picture_card_per_crop_and_a_list(aws, wa):
 
 
 def test_more_crops_row_opens_the_fruit_list_and_a_fruit_tap_saves_the_farm(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(tap_msg("m3", "crop:more", "फल और बाक़ी फ़सलें"), now=NOW) == "asked_more_crops"
     fruit = [s for s in wa.sent if s[0] == "list"][-1]
@@ -677,7 +687,7 @@ def test_more_crops_row_opens_the_fruit_list_and_a_fruit_tap_saves_the_farm(aws,
 
 
 def test_more_crops_row_falls_back_to_asking_the_name(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     wa.fail_interactive.add("list")
     assert flow.handle(tap_msg("m3", "crop:more", "फल"), now=NOW) == "asked_more_crops"
@@ -699,7 +709,7 @@ def test_pictures_are_uploaded_once_and_reused(aws, wa):
 
 
 def test_tapping_a_crop_picture_saves_the_farm(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(tap_msg("m3", "crop:mustard", "🌼 सरसों"), now=NOW) == "registered"
     farm = aws[0].Table("Farms").scan()["Items"][0]
@@ -714,7 +724,7 @@ def test_tapping_a_list_row_after_sign_up_changes_the_crop(aws, wa):
 
 
 def test_a_crop_tap_before_the_location_asks_for_the_location(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     assert flow.handle(tap_msg("m2", "crop:wheat", "🌾 गेहूँ"), now=NOW) == "asked_location"
     assert aws[0].Table("Farms").scan()["Items"] == []
 
@@ -723,7 +733,7 @@ def test_unknown_choice_ids_are_not_trusted(aws, wa):
     assert pictures.crop_from_choice("crop:wheat") == "wheat"
     assert pictures.crop_from_choice("crop:<script>") is None
     assert pictures.crop_from_choice("wheat") is None
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(tap_msg("m3", "crop:rice", "x"), now=NOW) == "crop_not_understood"
 
@@ -735,8 +745,8 @@ def test_cards_go_without_pictures_when_upload_fails(aws, wa):
 
 
 def test_text_question_when_no_card_can_be_sent(aws, wa):
+    begin(wa)
     wa.fail_interactive.update({"buttons", "list"})
-    flow.handle(text_msg("hi", "m1"), now=NOW)
     assert flow.handle(location_msg("m2"), now=NOW) == "asked_crop"
     assert "माइक 🎤" in wa.texts()[-1]
     assert flow.handle(text_msg("gehun", "m3"), now=NOW) == "registered"
@@ -780,7 +790,7 @@ def test_every_picture_card_has_a_picture_file_and_a_known_crop():
 
 
 def test_other_crop_row_asks_for_the_name(aws, wa):
-    flow.handle(text_msg("hi", "m1"), now=NOW)
+    begin(wa)
     flow.handle(location_msg("m2"), now=NOW)
     assert flow.handle(tap_msg("m3", "crop:other", "कोई और फ़सल"), now=NOW) == "asked_other_crop"
     assert flow.handle(text_msg("ganna", "m4"), now=NOW) == "registered"

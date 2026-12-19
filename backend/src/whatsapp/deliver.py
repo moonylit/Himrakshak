@@ -1,8 +1,11 @@
-"""Send one frost alert to a farmer on WhatsApp.
+"""Send one frost alert to a farmer on WhatsApp, in their language.
 
-Inside the 24-hour window: the Hindi lines as text, then Kajal's voice note
-(Polly OGG/Opus, sent as a WhatsApp voice message). If that voice fails, the
-MP3 the pipeline already saved is sent as an audio file instead.
+Inside the 24-hour window: the advice lines as text, then a voice message.
+Hindi farmers get Kajal's voice note (Polly OGG/Opus). Farmers who chose
+another language get the text from the translation files and a voice message
+in that language (tts.py); if that voice can't be made they get the Hindi voice
+note. If the Hindi voice note fails too, the MP3 the pipeline already saved is
+sent as an audio file instead.
 Outside the window: a Meta-approved template if one is configured, else nothing.
 Returns "sent", "sent_text_only", "template" or "outside_window".
 """
@@ -11,8 +14,9 @@ import os
 
 import boto3
 
-from alerts.voice import ENGINE, LANGUAGE_CODE, VOICE_ID, build_narration, village_for_speech
-from whatsapp import config, graph, texts, users
+from alerts import crop_advice
+from alerts.voice import ENGINE, LANGUAGE_CODE, VOICE_ID, build_narration, clean, village_for_speech
+from whatsapp import config, graph, i18n, texts, users
 
 logger = logging.getLogger()
 
@@ -39,10 +43,10 @@ def temp_text(min_temp_c):
     return f"{value:g}"
 
 
-def speak(text):
-    """Kajal reading Hindi text, as OGG/Opus (what WhatsApp needs for a voice note)."""
+def speak(text, language_code=LANGUAGE_CODE):
+    """Kajal reading Hindi (or Indian English) text, as OGG/Opus (what WhatsApp needs for a voice note)."""
     response = _polly_client().synthesize_speech(
-        Engine=ENGINE, VoiceId=VOICE_ID, LanguageCode=LANGUAGE_CODE,
+        Engine=ENGINE, VoiceId=VOICE_ID, LanguageCode=language_code,
         OutputFormat="ogg_opus", SampleRate="48000", Text=text,
     )
     return response["AudioStream"].read()
@@ -71,15 +75,56 @@ def _send_voice(wa_id, farm, audio_key):
         return False
 
 
+def advice_lines(farm, lang):
+    """The alert's advice lines in the farmer's language. Hindi keeps the lines the
+    pipeline chose; other languages use the same advisory lines from the
+    translation files, or the standard lines when the crop has no advisory."""
+    if i18n.normalize(lang) == "hi":
+        return list(farm["textHi"])
+    return (crop_advice.lines_for(farm.get("crop"), farm.get("level"), lang)
+            or crop_advice.fallback_lines(farm.get("level") or "risk", lang))
+
+
+def narration(farm, lang, lines):
+    if i18n.normalize(lang) == "hi":
+        return build_narration(farm)
+    name = clean(farm.get("name")) or i18n.t(lang, "farmer")
+    intro = i18n.t(lang, "narration_intro", name=name, where=i18n.where(lang, farm.get("village")),
+                   temp=temp_text(farm["minTempC"]))
+    return "\n".join([intro, *lines])
+
+
+def _send_voice_in(wa_id, farm, lang, lines):
+    """A voice message in the farmer's own language. True if it went."""
+    from whatsapp import tts  # noqa: PLC0415 - tts imports this module
+
+    try:
+        data, mime, filename, voice = tts.synthesize(narration(farm, lang, lines), lang)
+        graph.send_audio(wa_id, graph.upload_media(data, mime, filename), voice=voice)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("voice in %s failed (%s: %s); sending the Hindi one", lang, type(exc).__name__, exc)
+        return False
+
+
 def send_alert(wa_id, farm, audio_key, user, now=None):
-    name = (farm.get("name") or "किसान").strip()
-    place = village_for_speech(farm.get("village"))
+    lang = i18n.lang_of(user)
     if users.in_window(user, now=now):
-        graph.send_text(wa_id, texts.alert_text(name, place, temp_text(farm["minTempC"]), farm["textHi"]))
+        if lang == "hi":
+            name = (farm.get("name") or "किसान").strip()
+            where = i18n.where("hi", farm.get("village"))
+        else:
+            name = clean(farm.get("name")) or i18n.t(lang, "farmer")
+            where = i18n.where(lang, farm.get("village"))
+        lines = advice_lines(farm, lang)
+        graph.send_text(wa_id, texts.alert_text(name, where, temp_text(farm["minTempC"]), lines, lang))
+        if lang != "hi" and _send_voice_in(wa_id, farm, lang, lines):
+            return "sent"
         return "sent" if _send_voice(wa_id, farm, audio_key) else "sent_text_only"
     template = config.alert_template()
     if template:
+        name = (farm.get("name") or "किसान").strip()
         graph.send_template(wa_id, template, config.template_language(),
-                            [name, place, temp_text(farm["minTempC"])])
+                            [name, village_for_speech(farm.get("village")), temp_text(farm["minTempC"])])
         return "template"
     return "outside_window"

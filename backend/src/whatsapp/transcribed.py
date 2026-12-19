@@ -9,7 +9,7 @@ import os
 
 import boto3
 
-from whatsapp import config, flow, texts, users
+from whatsapp import config, flow, i18n, users
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -75,10 +75,10 @@ def handler(event, context=None):
             outcome = flow.complete(wa_id, said)
         except Exception:  # noqa: BLE001
             logger.exception("could not finish sign-up from transcript")
-            flow.reply(wa_id, texts.VOICE_FAILED)
+            flow.reply(wa_id, i18n.t(i18n.lang_of(user), "voice_failed"))
     else:
         logger.warning("transcription failed job=%s reason=%s", job, detail.get("FailureReason"))
-        flow.reply(wa_id, texts.VOICE_FAILED)
+        flow.reply(wa_id, i18n.t(i18n.lang_of(user), "voice_failed"))
     users.update(wa_id, pendingJob="")
     _cleanup(bucket, job)
     return {"status": outcome}
