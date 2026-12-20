@@ -3,6 +3,7 @@
 The words live in src/i18n/<language>.json (see i18n.py). The Hindi constants
 below are kept for code and tests that only ever speak Hindi.
 """
+from common.place import short_place
 from whatsapp.i18n import t
 
 
@@ -19,11 +20,13 @@ def crop_not_understood(heard, lang="hi"):
 
 
 def registered(crop_name, village, lang="hi"):
+    village = short_place(village)
     place = t(lang, "registered_place", village=village) if village else ""
     return t(lang, "registered", crop=crop_name, place=place)
 
 
 def status(crop_name, village, lang="hi"):
+    village = short_place(village)
     place = (t(lang, "status_place", crop=crop_name, village=village) if village
              else t(lang, "status_noplace", crop=crop_name))
     return t(lang, "status", place=place)

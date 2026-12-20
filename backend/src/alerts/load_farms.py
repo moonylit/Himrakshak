@@ -9,6 +9,7 @@ Output: {"farms": [ {farmId, name, village, crop, lat, lon[, slot]}, ... ]}
 import logging
 
 from common.db import farms_table, to_plain
+from common.place import short_place
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -17,7 +18,10 @@ FIELDS = ("farmId", "name", "village", "crop", "lat", "lon")
 
 
 def _slim(item):
-    return to_plain({k: item[k] for k in FIELDS if k in item})
+    farm = to_plain({k: item[k] for k in FIELDS if k in item})
+    if "village" in farm:
+        farm["village"] = short_place(farm["village"])
+    return farm
 
 
 def _is_valid(farm):
