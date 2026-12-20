@@ -110,10 +110,11 @@ def location(sid, lat="31.9578", lon="77.1095"):
     return send(form(sid, "", Latitude=lat, Longitude=lon, Address="Kullu, Himachal Pradesh", Label=""))
 
 
-def sign_up(tw, lang_number="1", crop_number="2"):
+def sign_up(tw, lang_number="1", crop_number="2", group_number="1"):
     text("SM1", "hi")
     text("SM2", lang_number)
     location("SM3")
+    text("SM3g", group_number)
     return text("SM4", crop_number)
 
 
@@ -201,16 +202,29 @@ def test_full_sign_up_in_hindi(tw):
     tw.sent.clear()
 
     location("SM3")
-    voice, picture, crop_list = tw.sent
+    voice, groups = tw.sent
     assert "MediaUrl" in voice and "Body" not in voice
-    assert picture["Body"] == i18n.t("hi", "ask_crop_number") and "crop_menu.jpg" in picture["MediaUrl"]
-    assert crop_list["Body"].startswith(i18n.t("hi", "more_body_number"))
-    for n, crop in enumerate(pictures.all_crops()[7:], 8):
-        assert f"*{n}*  {i18n.crop_name('hi', crop)}" in crop_list["Body"]
-    assert f"*0*  {i18n.t('hi', 'row_other')}" in crop_list["Body"]
+    assert tw.polly.calls[-1]["Text"] == spoken.SCRIPTS["ask_group_number"]
+    # The groups picture goes once its photos are in; until then the numbered list goes alone.
+    assert ("crop_groups.jpg" in groups.get("MediaUrl", "")) == pictures.has_picture(pictures.GROUPS_PICTURE)
+    assert groups["Body"].endswith(i18n.t("hi", "ask_group_number"))
+    for n, (_, key, _) in enumerate(pictures.GROUPS, 1):
+        assert f"*{n}*  {i18n.t('hi', key)}" in groups["Body"]
+    assert f"*0*  {i18n.t('hi', 'row_other')}" in groups["Body"]
+    assert users.get(PHONE)["menu"] == "crop_group"
     tw.sent.clear()
 
-    text("SM4", "2")  # potato, the second picture
+    text("SM3g", "1")  # the main crops
+    (main,) = tw.sent
+    assert "crop_group_main.jpg" in main["MediaUrl"]
+    for n, crop in enumerate(pictures.all_crops()[:6], 1):
+        assert f"*{n}*  {i18n.crop_name('hi', crop)}" in main["Body"]
+    assert f"*7*  {i18n.t('hi', 'other_vegetables')}" in main["Body"]
+    assert main["Body"].endswith(i18n.t("hi", "group_crop_body"))
+    assert users.get(PHONE)["menu"] == "crop"
+    tw.sent.clear()
+
+    text("SM4", "2")  # potato
     user = users.get(PHONE)
     assert user["step"] == "registered" and user["crop"] == "potato" and user["menu"] == ""
     farm = aws_farm(tw, user["farmId"])
@@ -229,6 +243,7 @@ def test_sign_up_works_and_reads_cleanly_in_every_language(tw, lang):
     text("SM1", "hi")
     text("SM2", number)
     location("SM3")
+    text("SM3g", "4")  # fruit
     text("SM4", "18")  # 18 in the numbered list: mango
     user = users.get(PHONE)
     assert user["lang"] == lang and user["crop"] == pictures.all_crops()[17] == "mango"
@@ -237,7 +252,7 @@ def test_sign_up_works_and_reads_cleanly_in_every_language(tw, lang):
     assert tw.sent[-1]["Body"] == i18n.t(lang, "registered", crop=i18n.crop_name(lang, "mango"),
                                          place=i18n.t(lang, "registered_place", village="Kullu"))
     voices = [m for m in tw.media() if "Body" not in m]
-    assert len(voices) == 4  # language list, welcome, crop question, farm saved
+    assert len(voices) == 4  # language list, welcome, crop group question, farm saved
     if lang not in ("hi", "en"):
         assert [l for l, _ in tw.speech] == [lang, lang, lang]  # Sarvam, in their own language
 
@@ -254,7 +269,7 @@ def test_number_zero_asks_for_the_crop_name_and_a_typed_name_works(tw):
     text("SM1", "hi")
     text("SM2", "2")  # English
     location("SM3")
-    text("SM4", "0")
+    text("SM4", "0")  # 0 works at the group step too
     assert tw.sent[-1]["Body"] == i18n.t("en", "ask_other_crop")
     text("SM5", "sugarcane")
     assert users.get(PHONE)["crop"] == "sugarcane"
@@ -266,9 +281,49 @@ def test_a_number_not_on_the_list_is_asked_again(tw):
     assert tw.sent[-1]["Body"] == i18n.LIST_WRONG_NUMBER
     text("SM3", "4")  # Marathi
     location("SM4")
-    assert flow_outcome(tw, "SM5", "77") == "wrong_number"
+    assert flow_outcome(tw, "SM5", "7") == "wrong_number"  # only groups 1-4 at this step
+    assert tw.sent[-1]["Body"] == i18n.t("mr", "wrong_number")
+    text("SM6", "2")  # vegetables
+    assert flow_outcome(tw, "SM7", "77") == "wrong_number"
     assert tw.sent[-1]["Body"] == i18n.t("mr", "wrong_number")
     assert users.get(PHONE)["step"] == "awaiting_crop"
+
+
+def test_each_group_shows_its_own_crops_with_their_fixed_numbers_and_hash_goes_back(tw):
+    text("SM1", "hi")
+    text("SM2", "2")  # English
+    location("SM3")
+    text("SM4", "2")  # vegetables
+    body = tw.sent[-1]["Body"]
+    assert ("crop_group_vegetables.jpg" in tw.sent[-1].get("MediaUrl", "")) == pictures.has_picture("crop_group_vegetables")
+    for crop in ("cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic", "spinach"):
+        n = menus.number_for(pictures.choice_id(crop))
+        assert f"*{n}*  {i18n.crop_name('en', crop)}" in body
+    assert "*1*  " not in body and "*16*  " not in body  # no wheat, no banana here
+    text("SM5", "#")
+    assert tw.sent[-1]["Body"].endswith(i18n.t("en", "ask_group_number"))
+    assert users.get(PHONE)["menu"] == "crop_group"
+    text("SM6", "3")  # pulses and grains
+    assert ("crop_group_pulses.jpg" in tw.sent[-1].get("MediaUrl", "")) == pictures.has_picture("crop_group_pulses")
+    text("SM7", "22")  # rajma
+    assert users.get(PHONE)["crop"] == "rajma"
+
+
+def test_a_crop_name_or_a_number_from_another_group_still_works(tw):
+    text("SM1", "hi")
+    text("SM2", "1")
+    location("SM3")
+    text("SM4", "aloo")  # typed at the group step
+    assert users.get(PHONE)["crop"] == "potato"
+
+
+def test_any_crop_number_works_once_a_group_is_open(tw):
+    text("SM1", "hi")
+    text("SM2", "1")
+    location("SM3")
+    text("SM4", "4")  # fruit
+    text("SM5", "3")  # mustard, from the main group
+    assert users.get(PHONE)["crop"] == "mustard"
 
 
 def flow_outcome(tw, sid, body):
@@ -316,7 +371,7 @@ def test_stop_and_start(tw):
     assert users.get(PHONE)["optedOut"] is False and tw.sent[-1]["Body"] == i18n.t("hi", "restarted")
 
 
-def test_when_the_picture_fails_the_list_names_crops_1_to_7_too(tw):
+def test_when_the_pictures_fail_the_numbers_still_come_as_text(tw):
     text("SM1", "hi")
     text("SM2", "2")
     real = twilio.upload_media
@@ -333,10 +388,17 @@ def test_when_the_picture_fails_the_list_names_crops_1_to_7_too(tw):
         location("SM3")
     finally:
         twilio_upload.undo()
-    crop_list = tw.sent[-1]["Body"]
-    assert crop_list.startswith(i18n.t("en", "ask_crop_number"))
-    assert "*1*  🌾 Wheat" in crop_list and "*7*  🥬 Vegetables" in crop_list and "*23*  " in crop_list
-    text("SM4", "1")
+    groups = tw.sent[-1]
+    assert "MediaUrl" not in groups and groups["Body"].endswith(i18n.t("en", "ask_group_number"))
+    assert f"*1*  {i18n.t('en', 'sec_main')}" in groups["Body"]
+    twilio_upload.setattr(twilio, "upload_media", no_pictures)
+    try:
+        text("SM4", "1")
+    finally:
+        twilio_upload.undo()
+    main = tw.sent[-1]
+    assert "MediaUrl" not in main and "*1*  Wheat" in main["Body"] and "*7*  Other vegetables" in main["Body"]
+    text("SM5", "1")
     assert users.get(PHONE)["crop"] == "wheat"
 
 
@@ -518,9 +580,46 @@ def test_every_menu_number_maps_back_to_its_choice():
         assert menus.number_for(f"crop:{crop}") == n
     assert menus.choice_for("0", menus.CROP) == pictures.OTHER_CHOICE
     assert menus.choice_for(" 3. ", menus.CROP) == "crop:mustard"
+    for n, (group, _, _) in enumerate(pictures.GROUPS, 1):
+        assert menus.choice_for(str(n), menus.CROP_GROUP) == f"group:{group}"
+        assert menus.number_for(f"group:{group}") == n
+    assert menus.choice_for("0", menus.CROP_GROUP) == pictures.OTHER_CHOICE
+    assert menus.choice_for("5", menus.CROP_GROUP) is None
+    assert menus.choice_for("#", menus.CROP) == menus.choice_for(" # ", menus.CROP_GROUP) == pictures.BACK_CHOICE
+    assert menus.choice_for("#", menus.LANGUAGE) is None
     for junk in ("", "abc", "11", "-1", "999", "2a"):
         assert menus.choice_for(junk, menus.LANGUAGE) is None
 
 
-def test_crop_menu_picture_ships_with_the_code():
-    assert (pictures.IMAGES / "crop_menu.jpg").stat().st_size > 10_000
+def test_every_group_lists_each_numbered_crop_once():
+    in_groups = [c for _, _, cs in pictures.GROUPS for c in cs]
+    assert sorted(in_groups) == sorted(pictures.all_crops())
+    assert all(len(cs) <= 8 for _, _, cs in pictures.GROUPS)  # big tiles, no clutter
+
+
+@pytest.mark.parametrize("name", ["crop_group_main"] + [c for c, _, _ in pictures.CARDS])
+def test_main_crop_pictures_ship_with_the_code_and_are_small_enough(name):
+    size = (pictures.IMAGES / f"{name}.jpg").stat().st_size
+    assert 10_000 < size < 1_000_000
+
+
+def test_every_picture_that_ships_is_small_enough_and_has_its_photos_credited():
+    credits = (pictures.IMAGES.parents[2] / "assets" / "crop_photos" / "CREDITS.md").read_text()
+    for image in pictures.IMAGES.glob("*.jpg"):
+        assert 10_000 < image.stat().st_size < 1_000_000, image.name
+    for photo in (pictures.IMAGES.parents[2] / "assets" / "crop_photos").glob("*.jpg"):
+        assert f"| {photo.name} |" in credits, photo.name
+
+
+def test_a_group_without_its_photo_grid_gets_its_numbered_list_alone(tw, monkeypatch):
+    monkeypatch.setattr(pictures, "has_picture", lambda name: False)
+    text("SM1", "hi")
+    text("SM2", "2")  # English
+    location("SM3")
+    assert "MediaUrl" not in tw.sent[-1]
+    text("SM4", "1")  # main crops
+    body = tw.sent[-1]["Body"]
+    assert "MediaUrl" not in tw.sent[-1]
+    assert f"*2*  {i18n.crop_name('en', 'potato')}" in body and body.endswith(i18n.t("en", "group_crop_body"))
+    text("SM5", "2")
+    assert users.get(PHONE)["crop"] == "potato"

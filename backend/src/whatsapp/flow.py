@@ -175,6 +175,16 @@ def handle(msg, now=None):
         return welcome(user, lang)  # skipped the list: Hindi
     if kind == "audio":
         return start_transcription(user, msg)
+    group = pictures.group_from_choice(msg.get("choice")) if kind == "interactive" else None
+    if group == "back":
+        ask_crop_group(wa_id, lang)
+        return "asked_crop_group"
+    if group:  # step 2 of the numbered crop menu: that group's photos
+        if pictures.send_group_crops(wa_id, lang, group):
+            users.update(wa_id, menu=menus.CROP)
+        else:
+            reply(wa_id, i18n.t(lang, "ask_crop_text"))
+        return "asked_group_crops"
     chosen = pictures.crop_from_choice(msg.get("choice")) if kind == "interactive" else None
     if chosen:  # a tap on a crop picture or list row
         return complete(wa_id, msg.get("text") or "", typed=True, crop=chosen)
@@ -239,13 +249,18 @@ def ask_crop(wa_id, lang="hi"):
     there are no buttons); the old text question if none of them could be sent."""
     spoken.say_key(wa_id, "ask_crop", lang)
     if config.numbered_menus():
-        if pictures.send_numbered_menu(wa_id, lang, i18n.t(lang, "ask_crop_number")):
-            users.update(wa_id, menu=menus.CROP)
-        else:
-            reply(wa_id, i18n.t(lang, "ask_crop_text"))
+        ask_crop_group(wa_id, lang)
         return
     reply(wa_id, i18n.t(lang, "ask_crop"))
     if not pictures.send_crop_cards(wa_id, lang):
+        reply(wa_id, i18n.t(lang, "ask_crop_text"))
+
+
+def ask_crop_group(wa_id, lang="hi"):
+    """Numbered menus, step 1: the crop groups."""
+    if pictures.send_group_menu(wa_id, lang, i18n.t(lang, "ask_group_number")):
+        users.update(wa_id, menu=menus.CROP_GROUP)
+    else:
         reply(wa_id, i18n.t(lang, "ask_crop_text"))
 
 
