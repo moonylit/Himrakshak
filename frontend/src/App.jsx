@@ -77,7 +77,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="logo" aria-hidden="true">❄</span>
+          <img className="logo" src="/himrakshak-logo.svg" alt="" width="40" height="40" />
           <div>
             <h1 lang="hi">हिमरक्षक <span>Himrakshak</span></h1>
             <p className="tagline">पाले की चेतावनी, हिंदी में आवाज़ के साथ · Frost alerts in Hindi voice</p>

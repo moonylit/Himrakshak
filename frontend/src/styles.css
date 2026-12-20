@@ -36,7 +36,7 @@ a { color: var(--brand); }
   padding: 12px 16px; background: var(--brand); color: var(--brand-ink);
 }
 .brand { display: flex; align-items: center; gap: 10px; }
-.logo { font-size: 1.8rem; line-height: 1; }
+.logo { width: 40px; height: 40px; border-radius: 10px; flex: none; }
 .topbar h1 { font-size: 1.25rem; font-weight: 700; }
 .topbar h1 span { font-weight: 400; opacity: 0.85; margin-left: 4px; }
 .tagline { font-size: 0.8rem; opacity: 0.9; }
