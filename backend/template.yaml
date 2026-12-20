@@ -359,7 +359,7 @@ Resources:
                 - logs:DescribeLogGroups
               Resource: '*'
 
-  # --- Daily 6 PM IST schedule (EventBridge Scheduler) ---
+  # --- Daily 6 AM and 6 PM IST schedules (EventBridge Scheduler) ---
   SchedulerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -394,7 +394,23 @@ Resources:
       Target:
         Arn: !GetAtt AlertStateMachine.Arn
         RoleArn: !GetAtt SchedulerRole.Arn
-        Input: '{}'
+        Input: '{"slot": "evening"}'
+        RetryPolicy:
+          MaximumRetryAttempts: 2
+
+  MorningAlertSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Run the Himrakshak alert pipeline every day at 6 AM IST for the day and night ahead
+      State: ENABLED
+      ScheduleExpression: cron(0 6 * * ? *)
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !GetAtt AlertStateMachine.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{"slot": "morning"}'
         RetryPolicy:
           MaximumRetryAttempts: 2
 

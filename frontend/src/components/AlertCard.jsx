@@ -71,7 +71,7 @@ export default function AlertCard({ farm, refreshKey = 0 }) {
   } else if (error) {
     content = <p role="alert" className="form-error">{error}</p>
   } else if (!alert) {
-    content = <p className="muted empty"><span lang="hi">अभी कोई चेतावनी नहीं</span> / No alert yet. Press Run now to check tonight’s weather.</p>
+    content = <p className="muted empty"><span lang="hi">अभी कोई चेतावनी नहीं</span> / No alert yet. Press Run now to check the weather.</p>
   } else {
     const level = LEVEL_TEXT[alert.level] ? alert.level : null
     const text = LEVEL_TEXT[level] || { hi: alert.level, en: '' }

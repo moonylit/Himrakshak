@@ -1,6 +1,10 @@
-"""Step: fetch tonight's forecast for one farm and classify frost risk.
+"""Step: fetch the forecast for one farm and classify frost risk, and flag
+rain and thick fog in the same hours (weather.py).
 
-Tonight = 18:00 IST today .. 08:00 IST tomorrow (both inclusive, hourly data).
+Two runs a day, each with its own window (both ends inclusive, hourly data):
+  evening (6 PM run) = 18:00 IST today .. 08:00 IST tomorrow
+  morning (6 AM run) = 06:00 IST today .. 08:00 IST tomorrow (the day and the night ahead)
+The run passes "slot"; without it, a run before noon IST counts as morning.
   min <= 0      -> severe
   0 < min <= 2  -> risk
   min > 2       -> safe
@@ -13,6 +17,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, time, timedelta, timezone
 
+from alerts import weather
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -24,6 +30,8 @@ IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 
 WINDOW_START = time(18, 0)
 WINDOW_END = time(8, 0)
+MORNING_START = time(6, 0)
+EVENING, MORNING = "evening", "morning"
 
 
 def classify(min_temp_c):
@@ -41,6 +49,22 @@ def night_window(now=None):
     start = datetime.combine(today, WINDOW_START)
     end = datetime.combine(today + timedelta(days=1), WINDOW_END)
     return start, end, today.isoformat()
+
+
+def slot_for(slot=None, now=None):
+    """The run's slot: the one it was given, else morning before noon IST."""
+    if slot in (EVENING, MORNING):
+        return slot
+    now_ist = (now or datetime.now(IST)).astimezone(IST)
+    return MORNING if now_ist.hour < 12 else EVENING
+
+
+def window(slot, now=None):
+    """(start, end, ist_date_string) as naive IST datetimes for this slot."""
+    start, end, date = night_window(now)
+    if slot == MORNING:
+        start = datetime.combine(start.date(), MORNING_START)
+    return start, end, date
 
 
 def tonight_min(forecast, start, end):
@@ -68,7 +92,7 @@ def fetch_forecast(lat, lon):
     query = urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,
-        "hourly": "temperature_2m",
+        "hourly": "temperature_2m,precipitation,weather_code,visibility",
         "timezone": "Asia/Kolkata",
         "forecast_days": 2,
     })
@@ -80,15 +104,19 @@ def fetch_forecast(lat, lon):
 
 
 def build_result(farm, forecast, now=None):
-    start, end, date = night_window(now)
+    slot = slot_for(farm.get("slot"), now)
+    start, end, date = window(slot, now)
     min_temp = round(tonight_min(forecast, start, end), 1)
-    return {**farm, "date": date, "minTempC": min_temp, "level": classify(min_temp)}
+    rain_mm, fog = weather.window_weather(forecast, start, end)
+    return {**farm, "date": date, "slot": slot, "minTempC": min_temp, "level": classify(min_temp),
+            "rainMm": rain_mm, "rain": rain_mm >= weather.RAIN_MM, "fog": fog}
 
 
 def handler(event, context=None):
     farm = event
     forecast = fetch_forecast(farm["lat"], farm["lon"])
     result = build_result(farm, forecast)
-    logger.info("forecast farmId=%s minTempC=%s level=%s",
-                farm.get("farmId"), result["minTempC"], result["level"])
+    logger.info("forecast farmId=%s slot=%s minTempC=%s level=%s rainMm=%s fog=%s",
+                farm.get("farmId"), result["slot"], result["minTempC"], result["level"],
+                result["rainMm"], result["fog"])
     return result

@@ -2,7 +2,9 @@
 
 Input:  {}                     -> every farm
         {"farmId": "<id>"}     -> just that farm (empty list if it doesn't exist)
-Output: {"farms": [ {farmId, name, village, crop, lat, lon}, ... ]}
+        "slot": "morning" | "evening" may be added to either; it is passed on
+        to every farm (the 6 AM and 6 PM schedules set it).
+Output: {"farms": [ {farmId, name, village, crop, lat, lon[, slot]}, ... ]}
 """
 import logging
 
@@ -39,5 +41,8 @@ def handler(event, context=None):
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
     farms = [f for f in (_slim(i) for i in items) if _is_valid(f)]
+    slot = (event or {}).get("slot")
+    if slot in ("morning", "evening"):
+        farms = [{**f, "slot": slot} for f in farms]
     logger.info("loaded %d farm(s)%s", len(farms), f" (farmId={farm_id})" if farm_id else "")
     return {"farms": farms}

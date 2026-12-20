@@ -85,8 +85,8 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
 ![Himrakshak architecture](docs/architecture.png)
 
 1. Farms are added on the map (name, village, crop and location) and saved in DynamoDB.
-2. At **6 PM IST** every day, EventBridge Scheduler starts a Step Functions workflow. **Run now** in the app starts the same workflow on demand.
-3. For each farm it takes tonight's lowest temperature (6 PM to 8 AM IST) from Open-Meteo and sets the level:
+2. At **6 AM and 6 PM IST** every day, EventBridge Scheduler starts a Step Functions workflow. **Run now** in the app starts the same workflow on demand.
+3. For each farm it takes the lowest temperature from Open-Meteo, for tonight (6 PM to 8 AM IST) on the evening run and for the day and night ahead (6 AM to 8 AM next day) on the morning run, and sets the level:
 
    | Tonight's minimum | Level | Pin | Voice note |
    |---|---|---|---|
@@ -96,8 +96,9 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
 
 4. For the 23 winter crops a farmer can pick on WhatsApp, the farm gets **3 crop-specific lines** taken from published ICAR and IMD frost advisories (see [Where the crop advice comes from](#where-the-crop-advice-comes-from)). For any other crop, Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines, and if Bedrock is unavailable, fixed Hindi lines are used instead.
 5. On a frost night, Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3 for the map. If Polly fails, the farm still gets its text alert.
-6. Farmers who signed up on WhatsApp get the alert there, in their own language with a voice message (Polly for Hindi and English, Sarvam AI for the other eight, Hindi if that fails). On a safe night they get a short note with the forecast low instead. This goes only within 24 hours of the farmer's last message (see above).
-7. The alert is saved, and the app shows each farm's pin colour, the Hindi lines and a player for the voice note.
+6. The same forecast hours are checked for **rain or snow** (5 mm or more) and **thick fog** (fog weather code or visibility under 1 km). When either is coming, a short line with what to do is added to the alert, in the farmer's language, in the text and the voice message.
+7. Farmers who signed up on WhatsApp get the alert there, in their own language with a voice message (Polly for Hindi and English, Sarvam AI for the other eight, Hindi if that fails). On a safe night they get a short note with the forecast low instead (on the morning run, only when rain or fog is coming). This goes only within 24 hours of the farmer's last message (see above).
+8. The alert is saved, and the app shows each farm's pin colour, the Hindi lines and a player for the voice note.
 
 ## AWS services
 
@@ -107,7 +108,7 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
 | Amazon API Gateway (HTTP API) | The JSON API the app calls |
 | Amazon DynamoDB | `Farms` and `Alerts` tables, on-demand billing |
 | AWS Step Functions | The nightly pipeline: forecast, advice, voice, save, 5 farms at a time |
-| Amazon EventBridge Scheduler | Runs the pipeline at 6 PM IST every day |
+| Amazon EventBridge Scheduler | Runs the pipeline at 6 AM and 6 PM IST every day |
 | Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for a crop outside the 23 with advisory lines |
 | Amazon Polly | Hindi and English voice (MP3 for the app, OGG/Opus for WhatsApp) |
 | Amazon Transcribe | Hindi speech to text for the crop and village in a WhatsApp voice note |

@@ -25,6 +25,9 @@ def build_alert_item(farm, created_at=None):
         "audioKey": farm.get("audioKey", ""),
         "source": farm["source"],
         "createdAt": created_at or datetime.now(timezone.utc).isoformat(),
+        "slot": farm.get("slot", "evening"),
+        "rainMm": Decimal(str(farm.get("rainMm", 0))),
+        "fog": bool(farm.get("fog")),
     }
 
 

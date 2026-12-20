@@ -13,13 +13,16 @@ On a safe night the farmer gets a short note instead (send_safe): no frost
 tonight and the forecast low, as text and a voice message in their language,
 built from lines the translation files already hold. It is never sent as the
 frost template, so outside the 24-hour window nothing goes.
+
+Rain and fog lines (alerts/weather.py) follow the frost lines in both. On the
+morning run the wording says "today and tonight" instead of "tonight".
 """
 import logging
 import os
 
 import boto3
 
-from alerts import crop_advice
+from alerts import crop_advice, weather
 from alerts.voice import ENGINE, LANGUAGE_CODE, VOICE_ID, build_narration, clean, village_for_speech
 from whatsapp import config, graph, i18n, texts, users
 
@@ -85,16 +88,21 @@ def advice_lines(farm, lang):
     pipeline chose; other languages use the same advisory lines from the
     translation files, or the standard lines when the crop has no advisory."""
     if i18n.normalize(lang) == "hi":
-        return list(farm["textHi"])
-    return (crop_advice.lines_for(farm.get("crop"), farm.get("level"), lang)
-            or crop_advice.fallback_lines(farm.get("level") or "risk", lang))
+        return list(farm["textHi"])  # the Advice step already added rain and fog
+    frost = (crop_advice.lines_for(farm.get("crop"), farm.get("level"), lang)
+             or crop_advice.fallback_lines(farm.get("level") or "risk", lang))
+    return frost + weather.lines(farm, lang)
+
+
+def _intro_key(farm):
+    return "narration_intro_day" if farm.get("slot") == "morning" else "narration_intro"
 
 
 def narration(farm, lang, lines):
     if i18n.normalize(lang) == "hi":
         return build_narration(farm)
     name = clean(farm.get("name")) or i18n.t(lang, "farmer")
-    intro = i18n.t(lang, "narration_intro", name=name, where=i18n.where(lang, farm.get("village")),
+    intro = i18n.t(lang, _intro_key(farm), name=name, where=i18n.where(lang, farm.get("village")),
                    temp=temp_text(farm["minTempC"]))
     return "\n".join([intro, *lines])
 
@@ -122,7 +130,8 @@ def send_alert(wa_id, farm, audio_key, user, now=None):
             name = clean(farm.get("name")) or i18n.t(lang, "farmer")
             where = i18n.where(lang, farm.get("village"))
         lines = advice_lines(farm, lang)
-        graph.send_text(wa_id, texts.alert_text(name, where, temp_text(farm["minTempC"]), lines, lang))
+        graph.send_text(wa_id, texts.alert_text(name, where, temp_text(farm["minTempC"]), lines, lang,
+                                                slot=farm.get("slot")))
         if lang != "hi" and _send_voice_in(wa_id, farm, lang, lines):
             return "sent"
         return "sent" if _send_voice(wa_id, farm, audio_key) else "sent_text_only"
@@ -138,18 +147,22 @@ def send_alert(wa_id, farm, audio_key, user, now=None):
 def _safe_parts(farm, lang):
     """(name, place, temp, no-frost line) for a safe-night note in `lang`."""
     name = clean(farm.get("name")) or i18n.t(lang, "farmer")
-    return (name, i18n.where(lang, farm.get("village")), temp_text(farm["minTempC"]),
-            crop_advice.fallback_lines("safe", lang)[0])
+    line = (i18n.t(lang, "safe_day") if farm.get("slot") == "morning"
+            else crop_advice.fallback_lines("safe", lang)[0])
+    return name, i18n.where(lang, farm.get("village")), temp_text(farm["minTempC"]), line
 
 
 def safe_text(farm, lang):
     name, where, temp, line = _safe_parts(farm, lang)
-    return f"✅ {line}\n" + i18n.t(lang, "narration_intro", name=name, where=where, temp=temp)
+    text = f"✅ {line}\n" + i18n.t(lang, _intro_key(farm), name=name, where=where, temp=temp)
+    extra = weather.lines(farm, lang)
+    return "\n".join([text, "", *[f"• {x}" for x in extra]]) if extra else text
 
 
 def safe_narration(farm, lang):
     name, where, temp, line = _safe_parts(farm, lang)
-    return "\n".join([i18n.t(lang, "narration_intro", name=name, where=where, temp=temp), line])
+    return "\n".join([i18n.t(lang, _intro_key(farm), name=name, where=where, temp=temp), line,
+                      *weather.lines(farm, lang)])
 
 
 def _send_safe_voice(wa_id, farm, lang):

@@ -88,9 +88,10 @@ def village_for_speech(village):
 
 
 def build_narration(farm):
+    when = "आज और आज रात" if farm.get("slot") == "morning" else "आज रात"
     intro = (
         f"नमस्ते {_clean(farm.get('name'))} जी।\n"
-        f"आज रात {village_for_speech(farm.get('village'))} में तापमान "
+        f"{when} {village_for_speech(farm.get('village'))} में तापमान "
         f"{temperature_to_hindi(farm['minTempC'])} डिग्री तक गिर सकता है।"
     )
     return "\n".join([intro, *farm["textHi"]])
