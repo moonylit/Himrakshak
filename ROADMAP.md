@@ -1,5 +1,7 @@
 # Himrakshak Roadmap
 
+> This is the plan we built from, kept as a record. Some early ideas changed along the way (for example, the crop advice now comes from published advisories, alerts go out at 6 AM and 6 PM, and voice notes come in 10 languages). The [README](README.md) describes what was built.
+
 **Himrakshak** sends Hindi voice frost alerts to farmers. Every evening it checks tonight's forecast for each farm. If frost is likely, it writes 3 short Hindi tips, turns them into a voice note and shows the farm on a map.
 
 **Update, Dec 18:** farmers now use Himrakshak on **WhatsApp**. They sign up by sharing a location pin and saying their crop in a Hindi voice note, and the evening voice alert arrives in the same chat. The website stays as the map dashboard for officers and the judges. Section 9 has the flow and **Rohan's WhatsApp to-do list**.
