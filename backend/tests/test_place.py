@@ -49,3 +49,22 @@ def test_alerts_and_dashboard_shorten_farms_saved_with_a_long_label(monkeypatch)
     monkeypatch.setattr(list_farms, "farms_table", lambda: Table())
     assert load_farms.handler({"farmId": "k"})["farms"][0]["village"] == "Kaza"
     assert list_farms.to_response_item(item)["village"] == "Kaza"
+
+
+LONG = "63Hc+9Xf, Near Kaza Monastery, Kaza, Kaza Khas, Himachal Pra"
+
+
+def test_voice_notes_say_the_short_name_in_every_language():
+    from alerts.voice import build_narration
+    from whatsapp import deliver, i18n, spoken
+
+    farm = {"farmId": "k", "name": "Ayaan", "village": LONG, "crop": "potato", "minTempC": -1.1,
+            "level": "severe", "textHi": ["एक", "दो", "तीन"], "slot": "evening"}
+    hindi = build_narration(farm)
+    assert "Kaza" in hindi and "63H" not in hindi and "Monastery" not in hindi
+    for lang in i18n.CODES:
+        text = deliver.narration(farm, lang, ["x"])
+        assert "63H" not in text and "Monastery" not in text, lang
+        assert "Kaza" in text or "काज़ा" in text, lang
+        signup = spoken.registered_script("Potato", LONG, lang)
+        assert "63H" not in signup and "Monastery" not in signup, lang

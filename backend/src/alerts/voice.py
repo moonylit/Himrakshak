@@ -9,6 +9,8 @@ import re
 
 import boto3
 
+from common.place import short_place
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -81,7 +83,7 @@ clean = _clean  # public name, used by whatsapp.i18n
 
 
 def village_for_speech(village):
-    cleaned = _clean(village)
+    cleaned = _clean(short_place(village))
     if not cleaned:
         return "आपके इलाके"  # "in your area": WhatsApp farms may have no village name
     return VILLAGE_HI.get(cleaned.lower(), cleaned)

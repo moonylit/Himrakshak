@@ -15,6 +15,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from common.place import short_place
+
 FILES = Path(__file__).resolve().parent.parent / "i18n"
 DEFAULT = "hi"
 CHOICE_PREFIX = "lang:"
@@ -124,7 +126,7 @@ def where(lang, village):
     """'Moga में' / 'in Moga'; 'in your area' when there is no village name."""
     from alerts.voice import VILLAGE_HI, clean  # noqa: PLC0415 - avoids an import cycle
 
-    name = clean(village)
+    name = clean(short_place(village))
     if not name:
         return t(lang, "in_your_area")
     if normalize(lang) == "hi":
