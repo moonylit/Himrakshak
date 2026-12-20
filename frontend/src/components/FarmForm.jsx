@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createFarm } from '../api.js'
 import { CROPS, LAT_RANGE, LON_RANGE, round4, validateFarm } from '../farmRules.js'
+import Icon from './Icons.jsx'
 
 const OTHER = 'other'
 const EMPTY = { name: '', village: '', cropChoice: CROPS[0].value, cropOther: '' }
+const CROP_CHOICES = [...CROPS, { value: OTHER, label: 'अन्य / Other' }]
 
 const inRange = (value, [low, high]) => {
   const n = Number(value)
@@ -96,10 +98,23 @@ export default function FarmForm({ draftPoint, onDraftChange, onCreated }) {
 
   return (
     <form className="card farm-form" onSubmit={submit} noValidate aria-labelledby="farm-form-title">
-      <h2 id="farm-form-title">खेत जोड़ें / Add farm</h2>
-      <p className="muted hint">
-        {draftPoint ? 'जगह चुनी गई / Location picked. Tap again to move it.' : 'नक्शे पर खेत की जगह टैप करें / Tap the farm’s location on the map.'}
-      </p>
+      <header className="card-head">
+        <h2 id="farm-form-title"><span lang="hi">खेत जोड़ें</span> / Add farm</h2>
+      </header>
+      <div className={`pick${draftPoint ? ' picked' : ''}`} role="status">
+        <Icon name="pin" size={18} />
+        {draftPoint ? (
+          <span>
+            <strong><span lang="hi">जगह चुनी गई</span> / Location picked</strong>
+            <span className="pick-sub">{round4(draftPoint.lat)}, {round4(draftPoint.lon)} · Tap the map again to move it.</span>
+          </span>
+        ) : (
+          <span>
+            <strong lang="hi">नक्शे पर खेत की जगह टैप करें</strong>
+            <span className="pick-sub">Tap the farm’s location on the map.</span>
+          </span>
+        )}
+      </div>
 
       <label>
         <span>किसान या खेत का नाम / Farmer or farm name</span>
@@ -113,13 +128,23 @@ export default function FarmForm({ draftPoint, onDraftChange, onCreated }) {
         {fieldError('village')}
       </label>
 
-      <label>
-        <span>फ़सल / Crop</span>
-        <select value={fields.cropChoice} onChange={setField('cropChoice')}>
-          {CROPS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          <option value={OTHER}>अन्य / Other</option>
-        </select>
-      </label>
+      <fieldset className="crop-field">
+        <legend>फ़सल / Crop</legend>
+        <div className="chips">
+          {CROP_CHOICES.map((c) => (
+            <label key={c.value} className={`chip${fields.cropChoice === c.value ? ' on' : ''}`}>
+              <input
+                type="radio"
+                name="farm-crop"
+                value={c.value}
+                checked={fields.cropChoice === c.value}
+                onChange={setField('cropChoice')}
+              />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {fields.cropChoice === OTHER && (
         <label>
           <span>कौन सी फ़सल? / Which crop?</span>
@@ -141,12 +166,13 @@ export default function FarmForm({ draftPoint, onDraftChange, onCreated }) {
         </label>
       </div>
 
-      <button type="submit" className="btn primary" disabled={saving}>
-        {saving ? 'जोड़ रहे हैं… / Adding…' : 'खेत जोड़ें / Add farm'}
+      <button type="submit" className="btn primary" disabled={saving} aria-busy={saving}>
+        {saving && <span className="spinner small light" aria-hidden="true" />}
+        <span>{saving ? 'जोड़ रहे हैं… / Adding…' : 'खेत जोड़ें / Add farm'}</span>
       </button>
       {status && (
         <p role={status.kind === 'error' ? 'alert' : 'status'} className={status.kind === 'error' ? 'form-error' : 'form-ok'}>
-          {status.text}
+          <Icon name={status.kind === 'error' ? 'alert' : 'check'} size={16} /> {status.text}
         </p>
       )}
     </form>
