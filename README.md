@@ -10,7 +10,7 @@ Built for **WeMakeDevs × AWS Winter Hacks** (17 to 20 December 2026) by Ayaan a
 
 | | |
 |---|---|
-| 🎥 **Demo video** | **[TODO before submit: YouTube link]** |
+| 🎥 **Demo video** | https://youtu.be/oOSStqXU1fw |
 | 🌐 **Live app** | https://main.d3k8ppuokojj6t.amplifyapp.com |
 | 📝 **Writeup** | [docs/WRITEUP.md](docs/WRITEUP.md) |
 
