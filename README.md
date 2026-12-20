@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Himrakshak logo" width="96" height="96"></p>
+
 # हिमरक्षक · Himrakshak
 
 **Hindi voice frost alerts for farmers, built on AWS.**
@@ -14,7 +16,7 @@ Built for **WeMakeDevs × AWS Winter Hacks** (17 to 20 December 2026) by Ayaan a
 
 <!-- TODO before submit: add a phone screenshot of the map with red and amber pins, e.g. docs/screenshot.png -->
 
-**In one line:** EventBridge Scheduler → Step Functions → Lambda reads tonight's forecast → Amazon Bedrock writes 3 Hindi steps → Amazon Polly speaks them → the farmer taps ▶ सुनें on an Amazon Location map hosted on Amplify.
+**In one line:** EventBridge Scheduler → Step Functions → Lambda reads tonight's forecast → 3 crop tips from published frost advisories (Amazon Bedrock only for crops outside our list) → a voice note in the farmer's language (Amazon Polly, or Sarvam AI for 8 Indian languages) → sent on WhatsApp, and shown on an Amazon Location map hosted on Amplify.
 
 ## The problem
 
@@ -51,14 +53,14 @@ Only phones that sent the join message can use the sandbox, and a join lasts 72 
 
 **Why a sandbox:** Meta lets a WhatsApp Business account send messages only once the business behind it is verified, and two students have no registered business to verify. The code for Meta's own WhatsApp Cloud API is still here (`WhatsAppProvider=meta`), with its buttons, lists and one-tap location button. Going live would need a partner such as a Krishi Vigyan Kendra or an NGO to verify with Meta.
 
-**What changes on Twilio:** the sandbox has no buttons or lists, so every choice has a number. The language list is numbered 1 to 10. The seven main crops come as **one picture with a big number on each** (`backend/scripts/draw_crop_menu.py`), followed by a numbered list of the other 16 crops, with 0 for "another crop". The numbers never change, and a number that isn't on the list gets a short "send a number from the list" in the farmer's language. Location is shared with 📎 → Location instead of a one-tap button. Twilio doesn't promise that messages arrive in the order they were sent, so now and then a voice note can land just after its text.
+**What changes on Twilio:** the sandbox has no buttons or lists, so every choice has a number. The language list is numbered 1 to 10. The crop is picked in **two short steps**, so no message is crowded: first a numbered list of four crop groups (main crops, vegetables, pulses and grains, fruit), then just that group's crops, each with its fixed number (1 to 23). The main crops (wheat, potato, mustard, gram, peas, tomato and other vegetables) come as a photo grid with a big number on each photo; the other groups come as a numbered list until their photos are added. 0 means "another crop" at either step, and # goes back to the groups. Typing the crop's name or saying it in a Hindi voice note works at both steps. The numbers never change, and a number that isn't on the list gets a short "send a number from the list" in the farmer's language. Location is shared with 📎 → Location instead of a one-tap button. Twilio doesn't promise that messages arrive in the order they were sent, so now and then a voice note can land just after its text.
 
 ### How it works on WhatsApp
 
 On Meta's WhatsApp Cloud API (the steps on Twilio are the same, with numbers in place of taps):
 
 1. Their first message brings a **list of 10 languages**, each written in its own script (हिन्दी, English, বাংলা, मराठी, తెలుగు, தமிழ், ગુજરાતી, ಕನ್ನಡ, ਪੰਜਾਬੀ, ଓଡ଼ିଆ). One tap picks the language, and everything after it, text and voice, comes in that language. Then they get WhatsApp's own **Send location** button: one tap from the field shares the farm's location, with nothing to read or type. (If a phone can't show the button, the bot explains the 📎 → Location steps instead.)
-2. They **tap the picture of their crop**: wheat, potato, mustard, gram (chana), peas, tomato and other vegetables each come as a picture with one button. A list under them adds cauliflower, cabbage, brinjal, chilli, onion, garlic, lentil and barley, and its "fruit and more" row opens a second list with banana, papaya, mango, guava, kinnow or lemon, apple, rajma and spinach. That is 23 crops, each one or two taps away, and both lists end with "another crop" for anything else. WhatsApp allows 10 rows in a list, which is why there are two. These are the winter crops the frost advisories we draw on name. The pictures are our own drawings (`backend/scripts/draw_crop_pictures.py`). Typing the crop still works, and so does saying it in a Hindi voice note, which Amazon Transcribe (`hi-IN`) turns into text; the recording and transcript are deleted as soon as the farm is saved.
+2. They **tap the picture of their crop**: wheat, potato, mustard, gram (chana), peas, tomato and other vegetables each come as a picture with one button. A list under them adds cauliflower, cabbage, brinjal, chilli, onion, garlic, lentil and barley, and its "fruit and more" row opens a second list with banana, papaya, mango, guava, kinnow or lemon, apple, rajma and spinach. That is 23 crops, each one or two taps away, and both lists end with "another crop" for anything else. WhatsApp allows 10 rows in a list, which is why there are two. These are the winter crops the frost advisories we draw on name. The pictures are real, freely licensed photographs (public domain, CC0 or CC BY), built into the cards and grids by `backend/scripts/build_crop_pictures.py`; each photo's author, licence and source are in [`backend/assets/crop_photos/CREDITS.md`](backend/assets/crop_photos/CREDITS.md). Typing the crop still works, and so does saying it in a Hindi voice note, which Amazon Transcribe (`hi-IN`) turns into text; the recording and transcript are deleted as soon as the farm is saved.
 3. The farm joins the same `Farms` table and the same 6 PM run, and shows on the map like any other.
 4. On a red or amber night, the farmer gets the tips for their crop as a message plus a **voice message** in their language. If that voice can't be made, they get the Hindi voice note in Kajal's voice (Polly, OGG/Opus); if that fails too, the saved MP3 is sent; if nothing works, the text still goes.
 
@@ -92,10 +94,10 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
    | above 0°C, up to 2°C | risk | amber | yes |
    | above 2°C | safe | green | no |
 
-4. For the 23 winter crops a farmer can pick on WhatsApp, the farm gets **3 crop-specific Hindi lines** taken from published ICAR and IMD frost advisories (see [Where the crop advice comes from](#where-the-crop-advice-comes-from)). For any other crop, Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines, and if Bedrock is unavailable, fixed Hindi lines are used instead.
-5. Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3. If Polly fails, the farm still gets its text alert.
-6. Farmers who signed up on WhatsApp get the alert there (see above).
-7. The app shows each farm's pin colour, the Hindi lines and a player for the voice note.
+4. For the 23 winter crops a farmer can pick on WhatsApp, the farm gets **3 crop-specific lines** taken from published ICAR and IMD frost advisories (see [Where the crop advice comes from](#where-the-crop-advice-comes-from)). For any other crop, Amazon Bedrock (Nova Lite) rewrites standard frost advice into 3 simple Hindi lines, and if Bedrock is unavailable, fixed Hindi lines are used instead.
+5. On a frost night, Amazon Polly reads the alert aloud in Hindi (neural voice Kajal) and the MP3 is saved to S3 for the map. If Polly fails, the farm still gets its text alert.
+6. Farmers who signed up on WhatsApp get the alert there, in their own language with a voice message (Polly for Hindi and English, Sarvam AI for the other eight, Hindi if that fails). On a safe night they get a short note with the forecast low instead. This goes only within 24 hours of the farmer's last message (see above).
+7. The alert is saved, and the app shows each farm's pin colour, the Hindi lines and a player for the voice note.
 
 ## AWS services
 
@@ -106,8 +108,8 @@ Not every farmer reads or speaks Hindi, so the WhatsApp side works in Hindi, Eng
 | Amazon DynamoDB | `Farms` and `Alerts` tables, on-demand billing |
 | AWS Step Functions | The nightly pipeline: forecast, advice, voice, save, 5 farms at a time |
 | Amazon EventBridge Scheduler | Runs the pipeline at 6 PM IST every day |
-| Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for the farmer's crop |
-| Amazon Polly | Hindi voice notes (MP3 for the app, OGG/Opus for WhatsApp) |
+| Amazon Bedrock (Nova Lite, APAC profile) | Simple Hindi advice for a crop outside the 23 with advisory lines |
+| Amazon Polly | Hindi and English voice (MP3 for the app, OGG/Opus for WhatsApp) |
 | Amazon Transcribe | Hindi speech to text for the crop and village in a WhatsApp voice note |
 | AWS Systems Manager Parameter Store | The WhatsApp and Sarvam secrets, as SecureString parameters |
 | Amazon S3 | Voice notes, shared through 1-hour presigned links, deleted after 30 days |
@@ -124,7 +126,7 @@ Everything runs in **Asia Pacific (Mumbai), `ap-south-1`**.
 - **No invented farming advice:** crop advice is copied from published advisories, and the model only rewrites a fixed list of standard frost practices. The alert card says which one the farmer got.
 - **One bad farm doesn't stop the rest:** each step retries twice, then the failure is logged and the other farms finish.
 - **Safe to run twice:** alerts are keyed by farm and date, so a second run replaces that day's alert.
-- **WhatsApp can't break the run:** the WhatsApp step never retries (so no farmer gets a message twice) and never stops the alert being saved. Webhook calls without Meta's signature are refused.
+- **WhatsApp can't break the run:** the WhatsApp step never retries (so no farmer gets a message twice) and never stops the alert being saved. Webhook calls without Twilio's (or Meta's) signature are refused.
 - **Works on a cheap phone:** the voice note falls back to the phone's own Hindi voice, then to text on screen; the live forecast is one small request cached for 30 minutes.
 
 ## Where the crop advice comes from
@@ -302,4 +304,5 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 - WhatsApp messaging through [Twilio](https://www.twilio.com/)'s WhatsApp Sandbox
 - Regional-language speech by [Sarvam AI](https://www.sarvam.ai/) (Bulbul text-to-speech API)
 - Fonts for the other scripts come from the farmer's own phone; the translation files are our own and still need a native speaker's review
+- Crop photographs from Wikimedia Commons, by the photographers named in [`backend/assets/crop_photos/CREDITS.md`](backend/assets/crop_photos/CREDITS.md) (public domain, CC0 or CC BY)
 - Crop frost advice from ICAR-CRIDA, IMD, GBPUAT Pantnagar (Gramin Krishi Mausam Sewa) and ICAR-CPRI advisories, listed in [Where the crop advice comes from](#where-the-crop-advice-comes-from)
