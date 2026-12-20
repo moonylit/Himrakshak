@@ -21,11 +21,11 @@ logger = logging.getLogger()
 
 MEDIA_TTL_SECONDS = 24 * 3600  # WhatsApp keeps uploaded media for 30 days
 KEYS = ("welcome", "ask_location", "outside_india", "ask_crop", "crop_not_understood",
-        "welcome_paperclip", "ask_location_paperclip", "ask_crop_number")
+        "welcome_paperclip", "ask_location_paperclip", "ask_crop_number", "ask_group_number")
 # Where menus are numbered text, these questions say "press the pin button" or
 # "send the number" instead of "press the button below".
 NUMBERED = {"welcome": "welcome_paperclip", "ask_location": "ask_location_paperclip",
-            "ask_crop": "ask_crop_number"}
+            "ask_crop": "ask_group_number"}
 
 # Hindi, as before (tests and the language list use them).
 SCRIPTS = {key: i18n.t("hi", f"spoken_{key}") for key in KEYS}

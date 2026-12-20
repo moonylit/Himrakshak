@@ -94,6 +94,7 @@ export default function App() {
         <div className="hero-inner">
           <div className="topbar">
             <div className="brand">
+              <img className="logo" src="/himrakshak-logo.svg" alt="" width="40" height="40" />
               <div>
                 <h1><span lang="hi">हिमरक्षक</span> <span className="brand-en">Himrakshak</span></h1>
                 <p className="tagline">

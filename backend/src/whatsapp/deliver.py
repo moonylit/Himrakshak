@@ -8,6 +8,11 @@ note. If the Hindi voice note fails too, the MP3 the pipeline already saved is
 sent as an audio file instead.
 Outside the window: a Meta-approved template if one is configured, else nothing.
 Returns "sent", "sent_text_only", "template" or "outside_window".
+
+On a safe night the farmer gets a short note instead (send_safe): no frost
+tonight and the forecast low, as text and a voice message in their language,
+built from lines the translation files already hold. It is never sent as the
+frost template, so outside the 24-hour window nothing goes.
 """
 import logging
 import os
@@ -128,3 +133,45 @@ def send_alert(wa_id, farm, audio_key, user, now=None):
                             [name, village_for_speech(farm.get("village")), temp_text(farm["minTempC"])])
         return "template"
     return "outside_window"
+
+
+def _safe_parts(farm, lang):
+    """(name, place, temp, no-frost line) for a safe-night note in `lang`."""
+    name = clean(farm.get("name")) or i18n.t(lang, "farmer")
+    return (name, i18n.where(lang, farm.get("village")), temp_text(farm["minTempC"]),
+            crop_advice.fallback_lines("safe", lang)[0])
+
+
+def safe_text(farm, lang):
+    name, where, temp, line = _safe_parts(farm, lang)
+    return f"✅ {line}\n" + i18n.t(lang, "narration_intro", name=name, where=where, temp=temp)
+
+
+def safe_narration(farm, lang):
+    name, where, temp, line = _safe_parts(farm, lang)
+    return "\n".join([i18n.t(lang, "narration_intro", name=name, where=where, temp=temp), line])
+
+
+def _send_safe_voice(wa_id, farm, lang):
+    """The safe-night note spoken in the farmer's language, in Hindi if that can't
+    be made. True if a voice went."""
+    from whatsapp import tts  # noqa: PLC0415 - tts imports this module
+
+    for spoken_lang in dict.fromkeys([lang, "hi"]):
+        try:
+            data, mime, filename, voice = tts.synthesize(safe_narration(farm, spoken_lang), spoken_lang)
+            graph.send_audio(wa_id, graph.upload_media(data, mime, filename), voice=voice)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("safe-night voice in %s failed (%s: %s)", spoken_lang, type(exc).__name__, exc)
+    return False
+
+
+def send_safe(wa_id, farm, user, now=None):
+    """Tell the farmer tonight is safe, with the forecast low. Returns "sent",
+    "sent_text_only" or "outside_window"."""
+    if not users.in_window(user, now=now):
+        return "outside_window"
+    lang = i18n.lang_of(user)
+    graph.send_text(wa_id, safe_text(farm, lang))
+    return "sent" if _send_safe_voice(wa_id, farm, lang) else "sent_text_only"

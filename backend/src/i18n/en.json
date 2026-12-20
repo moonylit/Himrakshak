@@ -54,7 +54,11 @@
   "spoken_welcome_paperclip": "Hello! I am Himrakshak. Before frost comes, I will send you advice by voice. To start, stand in your field, press the pin button, then choose Location and send it.",
   "spoken_ask_location_paperclip": "First send your field's location. Press the pin button, then choose Location and send it.",
   "spoken_ask_crop_number": "Got your location. Now look at the crop pictures below and send the number of your crop.",
-  "wrong_number": "That number is not on the list. Please send a number from the list above."
+  "wrong_number": "That number is not on the list. Please send a number from the list above.",
+  "sec_main": "Main crops",
+  "ask_group_number": "Got your location. What kind of crop do you grow? Find its group in the picture below and send the group's number.",
+  "spoken_ask_group_number": "Got your location. What kind of crop do you grow? Find its group in the picture below and send the group's number.",
+  "group_crop_body": "Send your crop's number. For any other crop, send 0. To see the groups again, send #."
  },
  "crops": {
   "potato": "Potato",

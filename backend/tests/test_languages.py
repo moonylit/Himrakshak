@@ -11,7 +11,7 @@ import types
 import pytest
 
 from alerts import crop_advice, notify_whatsapp
-from whatsapp import crops, flow, i18n, pictures, sarvam, spoken, texts, users
+from whatsapp import crops, deliver, flow, i18n, pictures, sarvam, spoken, texts, users
 from test_whatsapp import (NOW, PHONE, _alert_farm, aws, location_msg, tap_msg,  # noqa: F401
                            text_msg, wa)
 
@@ -232,6 +232,39 @@ def test_alert_voice_falls_back_to_the_hindi_note_when_sarvam_fails(aws, wa, spe
     assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "sent"
     assert wa.sent[-2][2].startswith("⚠️ ହିମ ସତର୍କତା")
     assert wa.sent[-1][3] is True and wa.uploads[-1][0] == "audio/ogg"  # Kajal, in Hindi
+
+
+def test_safe_night_note_comes_in_the_farmers_language_with_voice(aws, wa, speech, monkeypatch):
+    farm_id = _registered_in(wa, "te", monkeypatch)
+    farm = {**_alert_farm(farm_id, level="safe"), "minTempC": 9.7, "audioKey": None}
+    assert notify_whatsapp.handler(farm)["whatsapp"] == "sent"
+    safe_line = crop_advice.fallback_lines("safe", "te")[0]
+    text = wa.sent[-2][2]
+    assert text.startswith(f"✅ {safe_line}") and "9.7" in text and "Kulluలో" in text
+    assert wa.sent[-1][0] == "audio" and wa.sent[-1][3] is False  # Sarvam MP3
+    assert speech.calls[-1][0] == "te" and safe_line in speech.calls[-1][1]
+
+
+def test_safe_night_voice_falls_back_to_hindi_when_sarvam_fails(aws, wa, speech, monkeypatch):
+    farm_id = _registered_in(wa, "pa", monkeypatch)
+    speech.fail = True
+    farm = {**_alert_farm(farm_id, level="safe"), "minTempC": 9.7, "audioKey": None}
+    assert notify_whatsapp.handler(farm)["whatsapp"] == "sent"
+    assert wa.sent[-2][2].startswith("✅ " + crop_advice.fallback_lines("safe", "pa")[0])
+    assert wa.sent[-1][3] is True and wa.uploads[-1][0] == "audio/ogg"  # Kajal, in Hindi
+
+
+@pytest.mark.parametrize("lang", i18n.CODES)
+def test_safe_night_note_is_written_in_every_language(lang):
+    farm = {"name": "Ramesh", "village": "", "minTempC": 2.04}
+    text = deliver.safe_text(farm, lang)
+    spoken = deliver.safe_narration(farm, lang)
+    safe_line = crop_advice.fallback_lines("safe", lang)[0]
+    assert text.startswith(f"✅ {safe_line}\n") and "2" in text and "Ramesh" in text
+    assert safe_line in spoken and "✅" not in spoken
+    assert i18n.t(lang, "in_your_area") in text
+    if lang != "hi":
+        assert text != deliver.safe_text(farm, "hi")
 
 
 def test_crops_without_an_advisory_get_the_standard_lines_in_their_language(aws, wa, speech, monkeypatch):

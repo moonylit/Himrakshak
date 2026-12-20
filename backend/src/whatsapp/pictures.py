@@ -6,8 +6,8 @@ opens a second list with fruit orchards and the rest. WhatsApp lets a list hold
 10 rows, so two lists keep every crop one or two taps away. Typing or saying
 the crop still works (flow.py), so nothing here is the only way in.
 
-The pictures ship with the Lambda (images/*.jpg, drawn by
-scripts/draw_crop_pictures.py). Each is uploaded to WhatsApp once per Lambda
+The pictures ship with the Lambda (images/*.jpg, built from freely licensed
+photos by scripts/build_crop_pictures.py; sources in assets/crop_photos/CREDITS.md). Each is uploaded to WhatsApp once per Lambda
 container and the media id reused; WhatsApp keeps uploaded media for 30 days.
 """
 import logging
@@ -93,12 +93,19 @@ def crop_from_choice(choice):
     return crop if crop in crops.CROP_WORDS else None
 
 
+def has_picture(name):
+    """True if images/<name>.jpg ships with the Lambda."""
+    return (IMAGES / f"{name}.jpg").is_file()
+
+
 def image_id(crop, now=None):
     """WhatsApp media id for a crop's picture, uploading it if needed. None on failure."""
     now = now if now is not None else time.time()
     cached = _media.get(crop)
     if cached and now - cached[1] < MEDIA_TTL_SECONDS:
         return cached[0]
+    if not has_picture(crop):
+        return None  # no photo for this one yet: its numbered text list goes alone
     try:
         data = (IMAGES / f"{crop}.jpg").read_bytes()
         media_id = graph.upload_media(data, "image/jpeg", f"{crop}.jpg")
@@ -109,34 +116,65 @@ def image_id(crop, now=None):
     return media_id
 
 
-MENU_PICTURE = "crop_menu"  # images/crop_menu.jpg: the 7 card pictures numbered 1-7
+# Where there are no buttons (Twilio's sandbox) the crop is picked in two steps,
+# so no picture holds more than a few crops: first the farmer sends the number
+# of a group (images/crop_groups.jpg), then the number of their crop from that
+# group's photo grid (images/crop_group_<group>.jpg). Crop numbers stay the
+# fixed numbers of menus.py at both steps, so any crop's number works anywhere.
+# (group, title key in the language files, crops in it)
+GROUPS = [
+    ("main", "sec_main", [c for c, _, _ in CARDS]),
+    ("vegetables", "sec_vegetables", ["cauliflower", "cabbage", "brinjal", "chilli", "onion", "garlic", "spinach"]),
+    ("pulses", "sec_pulses", ["lentil", "barley", "rajma"]),
+    ("fruit", "sec_fruit", ["banana", "papaya", "mango", "guava", "citrus", "apple"]),
+]
+GROUP_PREFIX = "group:"
+BACK_CHOICE = GROUP_PREFIX + "back"  # "#": show the groups again
+GROUPS_PICTURE = "crop_groups"
 
 
-def send_numbered_menu(wa_id, lang, intro):
-    """Where there are no buttons: one picture of the 7 main crops with big numbers
-    (captioned with `intro`), then every other crop as a numbered list, 0 for
-    "another crop". If the picture can't be sent, the list names crops 1-7 too.
-    Returns how many messages went out."""
-    sent = 0
-    picture = image_id(MENU_PICTURE)
-    if picture:
-        try:
-            graph.send_buttons(wa_id, intro, [], image_id=picture)
-            sent += 1
-        except graph.GraphError as exc:
-            logger.warning("crop menu picture failed (%s)", exc)
-    sections = [(i18n.t(lang, key), _rows(cs, lang)) for key, cs in MORE_LIST + FRUIT_LIST]
-    sections[-1] = (sections[-1][0], sections[-1][1] + [_other_row(lang)])
-    body = i18n.t(lang, "more_body_number")
-    if not sent:
-        sections.insert(0, ("", [(choice_id(c), card(c, t, x, lang)[0]) for c, t, x in CARDS]))
-        body = intro
+def group_choice_id(group):
+    return GROUP_PREFIX + group
+
+
+def group_from_choice(choice):
+    """'group:fruit' -> 'fruit'; 'group:back' -> 'back'; anything else -> None."""
+    choice = str(choice or "")
+    if choice == BACK_CHOICE:
+        return "back"
+    name = choice[len(GROUP_PREFIX):] if choice.startswith(GROUP_PREFIX) else ""
+    return name if name in {g for g, _, _ in GROUPS} else None
+
+
+def _group_crop_title(crop, lang):
+    return i18n.t(lang, "other_vegetables") if crop == "vegetables" else i18n.crop_name(lang, crop)
+
+
+def send_group_menu(wa_id, lang, intro):
+    """Step 1: the picture of the crop groups, captioned with each group's
+    number and name, 0 for "another crop", then `intro`. True if it went out
+    (as text alone if the picture can't be had)."""
+    rows = [(group_choice_id(g), i18n.t(lang, key)) for g, key, _ in GROUPS] + [_other_row(lang)]
     try:
-        graph.send_list(wa_id, body, i18n.t(lang, "more_button"), sections)
-        sent += 1
+        graph.send_buttons(wa_id, intro, rows, image_id=image_id(GROUPS_PICTURE))
+        return True
     except graph.GraphError as exc:
-        logger.warning("numbered crop list failed (%s)", exc)
-    return sent
+        logger.warning("crop group menu failed (%s)", exc)
+        return False
+
+
+def send_group_crops(wa_id, lang, group):
+    """Step 2: one group's photo grid, captioned with each crop's number and
+    name, 0 for "another crop" and how to go back. True if it went out."""
+    crops_in = next(cs for g, _, cs in GROUPS if g == group)
+    rows = [(choice_id(c), _group_crop_title(c, lang)) for c in crops_in] + [_other_row(lang)]
+    try:
+        graph.send_buttons(wa_id, i18n.t(lang, "group_crop_body"), rows,
+                           image_id=image_id(f"crop_group_{group}"))
+        return True
+    except graph.GraphError as exc:
+        logger.warning("crop group %s failed (%s)", group, exc)
+        return False
 
 
 def send_crop_cards(wa_id, lang="hi"):

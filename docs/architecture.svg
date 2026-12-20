@@ -1,8 +1,192 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="800" viewBox="0 0 1300 800" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1080" viewBox="0 0 1560 1080" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
 <title>Himrakshak architecture on AWS (ap-south-1)</title>
-<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#37474F"/></marker>
-<style>.t{font-size:15px;font-weight:700;fill:#1B1F24}.s{font-size:12px;fill:#4A5560}.l{font-size:12px;fill:#37474F;font-style:italic}.a{stroke:#37474F;stroke-width:1.8;fill:none}</style></defs>
-<rect width="1300" height="800" fill="#F7F9FB"/>
-<text x="30" y="32" class="t" style="font-size:18px">Himrakshak on AWS · Mumbai (ap-south-1)</text>
-<g transform="translate(0,40)"><g><rect x="30" y="150" width="180" height="80" rx="10" fill="#fff" stroke="#232F3E" stroke-width="2"/><rect x="30" y="150" width="8" height="80" rx="3" fill="#232F3E"/><text x="48" y="176" class="t">Farmer / officer</text><text x="48" y="196" class="s">phone or laptop</text></g><g><rect x="270" y="70" width="220" height="80" rx="10" fill="#fff" stroke="#DD344C" stroke-width="2"/><rect x="270" y="70" width="8" height="80" rx="3" fill="#DD344C"/><text x="288" y="96" class="t">AWS Amplify Hosting</text><text x="288" y="116" class="s">React + Vite app</text><text x="288" y="133" class="s">MapLibre GL JS</text></g><g><rect x="270" y="230" width="220" height="80" rx="10" fill="#fff" stroke="#8C4FFF" stroke-width="2"/><rect x="270" y="230" width="8" height="80" rx="3" fill="#8C4FFF"/><text x="288" y="256" class="t">Amazon Location</text><text x="288" y="276" class="s">Standard map style</text><text x="288" y="293" class="s">API key (Maps)</text></g><g><rect x="560" y="150" width="210" height="80" rx="10" fill="#fff" stroke="#8C4FFF" stroke-width="2"/><rect x="560" y="150" width="8" height="80" rx="3" fill="#8C4FFF"/><text x="578" y="176" class="t">Amazon API Gateway</text><text x="578" y="196" class="s">HTTP API, stage prod</text><text x="578" y="213" class="s">CORS: Amplify + localhost</text></g><g><rect x="840" y="60" width="210" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="840" y="60" width="8" height="80" rx="3" fill="#ED7100"/><text x="858" y="86" class="t">AWS Lambda: farms</text><text x="858" y="106" class="s">POST /farms</text><text x="858" y="123" class="s">GET /farms</text></g><g><rect x="840" y="240" width="210" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="840" y="240" width="8" height="80" rx="3" fill="#ED7100"/><text x="858" y="266" class="t">AWS Lambda: alerts</text><text x="858" y="286" class="s">GET /alerts, POST /run</text><text x="858" y="303" class="s">GET /run/status</text></g><g><rect x="1095" y="60" width="190" height="80" rx="10" fill="#fff" stroke="#C925D1" stroke-width="2"/><rect x="1095" y="60" width="8" height="80" rx="3" fill="#C925D1"/><text x="1113" y="86" class="t">Amazon DynamoDB</text><text x="1113" y="106" class="s">Farms table</text><text x="1113" y="123" class="s">Alerts table</text></g><g><rect x="1095" y="240" width="190" height="80" rx="10" fill="#fff" stroke="#7AA116" stroke-width="2"/><rect x="1095" y="240" width="8" height="80" rx="3" fill="#7AA116"/><text x="1113" y="266" class="t">Amazon S3</text><text x="1113" y="286" class="s">Hindi voice MP3s</text><text x="1113" y="303" class="s">presigned links, 30 days</text></g><line x1="210" y1="175" x2="268" y2="120" class="a" marker-end="url(#m)"/><text x="160" y="135" class="l">opens app</text><line x1="380" y1="150" x2="380" y2="228" class="a" marker-end="url(#m)"/><text x="388" y="195" class="l">map tiles</text><line x1="490" y1="125" x2="558" y2="175" class="a" marker-end="url(#m)"/><text x="515" y="140" class="l">JSON</text><line x1="770" y1="175" x2="838" y2="110" class="a" marker-end="url(#m)"/><line x1="770" y1="205" x2="838" y2="270" class="a" marker-end="url(#m)"/><line x1="1050" y1="100" x2="1093" y2="100" class="a" marker-end="url(#m)"/><line x1="1050" y1="270" x2="1093" y2="110" class="a" marker-end="url(#m)"/><line x1="1050" y1="290" x2="1093" y2="285" class="a" marker-end="url(#m)"/><g><rect x="30" y="500" width="200" height="90" rx="10" fill="#fff" stroke="#E7157B" stroke-width="2"/><rect x="30" y="500" width="8" height="90" rx="3" fill="#E7157B"/><text x="48" y="526" class="t">Amazon EventBridge</text><text x="48" y="546" class="s">Scheduler: 6 PM IST daily</text><text x="48" y="563" class="s">cron(0 18 * * ? *)</text></g><rect x="280" y="380" width="1000" height="350" rx="14" fill="#FDF2F8" stroke="#E7157B" stroke-width="2" stroke-dasharray="8 6"/><text x="300" y="410" class="t">AWS Step Functions (Standard workflow)</text><text x="300" y="430" class="s">Map over farms, 5 at a time; each step retries twice, one bad farm never fails the run</text><g><rect x="300" y="460" width="160" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="300" y="460" width="8" height="80" rx="3" fill="#ED7100"/><text x="318" y="486" class="t">LoadFarms</text><text x="318" y="506" class="s">read Farms</text></g><g><rect x="500" y="460" width="170" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="500" y="460" width="8" height="80" rx="3" fill="#ED7100"/><text x="518" y="486" class="t">Forecast</text><text x="518" y="506" class="s">tonight's minimum</text><text x="518" y="523" class="s">sets the level</text></g><g><rect x="710" y="460" width="170" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="710" y="460" width="8" height="80" rx="3" fill="#ED7100"/><text x="728" y="486" class="t">Advice</text><text x="728" y="506" class="s">3 Hindi lines</text><text x="728" y="523" class="s">fallback lines if needed</text></g><g><rect x="920" y="460" width="160" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="920" y="460" width="8" height="80" rx="3" fill="#ED7100"/><text x="938" y="486" class="t">Voice</text><text x="938" y="506" class="s">MP3 to S3</text></g><g><rect x="1110" y="460" width="150" height="80" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="1110" y="460" width="8" height="80" rx="3" fill="#ED7100"/><text x="1128" y="486" class="t">SaveAlert</text><text x="1128" y="506" class="s">write Alerts,</text><text x="1128" y="523" class="s">update Farms</text></g><line x1="460" y1="500" x2="498" y2="500" class="a" marker-end="url(#m)"/><line x1="670" y1="500" x2="708" y2="500" class="a" marker-end="url(#m)"/><line x1="880" y1="500" x2="918" y2="500" class="a" marker-end="url(#m)"/><line x1="1080" y1="500" x2="1108" y2="500" class="a" marker-end="url(#m)"/><g><rect x="500" y="620" width="170" height="80" rx="10" fill="#fff" stroke="#5F6B76" stroke-width="2"/><rect x="500" y="620" width="8" height="80" rx="3" fill="#5F6B76"/><text x="518" y="646" class="t">Open-Meteo</text><text x="518" y="666" class="s">hourly forecast</text><text x="518" y="683" class="s">(CC BY 4.0)</text></g><g><rect x="710" y="620" width="170" height="80" rx="10" fill="#fff" stroke="#01A88D" stroke-width="2"/><rect x="710" y="620" width="8" height="80" rx="3" fill="#01A88D"/><text x="728" y="646" class="t">Amazon Bedrock</text><text x="728" y="666" class="s">Nova Lite, APAC profile</text></g><g><rect x="920" y="620" width="160" height="80" rx="10" fill="#fff" stroke="#01A88D" stroke-width="2"/><rect x="920" y="620" width="8" height="80" rx="3" fill="#01A88D"/><text x="938" y="646" class="t">Amazon Polly</text><text x="938" y="666" class="s">neural voice Kajal</text><text x="938" y="683" class="s">hi-IN</text></g><line x1="585" y1="540" x2="585" y2="618" class="a" marker-end="url(#m)"/><line x1="795" y1="540" x2="795" y2="618" class="a" marker-end="url(#m)"/><line x1="1000" y1="540" x2="1000" y2="618" class="a" marker-end="url(#m)"/><line x1="230" y1="545" x2="298" y2="510" class="a" marker-end="url(#m)"/><text x="240" y="515" class="l">starts</text><line x1="945" y1="320" x2="945" y2="378" class="a" stroke-dasharray="6 5" marker-end="url(#m)"/><text x="953" y="355" class="l">Run now starts it</text></g><rect x="30" y="52" width="14" height="14" rx="3" fill="#DD344C"/><text x="50" y="64" class="s">Front-end</text><rect x="144" y="52" width="14" height="14" rx="3" fill="#8C4FFF"/><text x="164" y="64" class="s">Networking</text><rect x="266" y="52" width="14" height="14" rx="3" fill="#ED7100"/><text x="286" y="64" class="s">Compute</text><rect x="364" y="52" width="14" height="14" rx="3" fill="#C925D1"/><text x="384" y="64" class="s">Database</text><rect x="470" y="52" width="14" height="14" rx="3" fill="#7AA116"/><text x="490" y="64" class="s">Storage</text><rect x="568" y="52" width="14" height="14" rx="3" fill="#E7157B"/><text x="588" y="64" class="s">App integration</text><rect x="730" y="52" width="14" height="14" rx="3" fill="#01A88D"/><text x="750" y="64" class="s">AI / ML</text><rect x="828" y="52" width="14" height="14" rx="3" fill="#5F6B76"/><text x="848" y="64" class="s">External</text>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#37474F"/></marker></defs>
+<rect width="1560" height="1080" fill="#F7F9FB"/>
+<rect x="30" y="52" width="12" height="12" rx="3" fill="#DD344C"/>
+<rect x="162" y="52" width="12" height="12" rx="3" fill="#8C4FFF"/>
+<rect x="302" y="52" width="12" height="12" rx="3" fill="#ED7100"/>
+<rect x="418" y="52" width="12" height="12" rx="3" fill="#C925D1"/>
+<rect x="542" y="52" width="12" height="12" rx="3" fill="#7AA116"/>
+<rect x="658" y="52" width="12" height="12" rx="3" fill="#E7157B"/>
+<rect x="838" y="52" width="12" height="12" rx="3" fill="#01A88D"/>
+<rect x="954" y="52" width="12" height="12" rx="3" fill="#5A6B7B"/>
+<g><rect x="30" y="170" width="190" height="76" rx="10" fill="#fff" stroke="#232F3E" stroke-width="2"/><rect x="30" y="170" width="8" height="76" rx="3" fill="#232F3E"/>
+<text x="48" y="196" font-size="15" font-weight="700" fill="#1B1F24">Officer</text>
+<text x="48" y="216" font-size="12" fill="#4A5560">phone or laptop</text>
+</g>
+<g><rect x="270" y="120" width="220" height="84" rx="10" fill="#fff" stroke="#DD344C" stroke-width="2"/><rect x="270" y="120" width="8" height="84" rx="3" fill="#DD344C"/>
+<text x="288" y="146" font-size="15" font-weight="700" fill="#1B1F24">AWS Amplify Hosting</text>
+<text x="288" y="166" font-size="12" fill="#4A5560">React + Vite app</text>
+<text x="288" y="183" font-size="12" fill="#4A5560">MapLibre GL JS</text>
+</g>
+<g><rect x="270" y="240" width="220" height="84" rx="10" fill="#fff" stroke="#8C4FFF" stroke-width="2"/><rect x="270" y="240" width="8" height="84" rx="3" fill="#8C4FFF"/>
+<text x="288" y="266" font-size="15" font-weight="700" fill="#1B1F24">Amazon Location</text>
+<text x="288" y="286" font-size="12" fill="#4A5560">Standard map style</text>
+<text x="288" y="303" font-size="12" fill="#4A5560">API key (Maps)</text>
+</g>
+<g><rect x="560" y="170" width="220" height="84" rx="10" fill="#fff" stroke="#8C4FFF" stroke-width="2"/><rect x="560" y="170" width="8" height="84" rx="3" fill="#8C4FFF"/>
+<text x="578" y="196" font-size="15" font-weight="700" fill="#1B1F24">Amazon API Gateway</text>
+<text x="578" y="216" font-size="12" fill="#4A5560">HTTP API, stage prod</text>
+<text x="578" y="233" font-size="12" fill="#4A5560">/farms /alerts /run /whatsapp</text>
+</g>
+<g><rect x="840" y="120" width="230" height="84" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="840" y="120" width="8" height="84" rx="3" fill="#ED7100"/>
+<text x="858" y="146" font-size="15" font-weight="700" fill="#1B1F24">Lambda: farms</text>
+<text x="858" y="166" font-size="12" fill="#4A5560">add a farm, list farms</text>
+</g>
+<g><rect x="840" y="240" width="230" height="84" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="840" y="240" width="8" height="84" rx="3" fill="#ED7100"/>
+<text x="858" y="266" font-size="15" font-weight="700" fill="#1B1F24">Lambda: alerts</text>
+<text x="858" y="286" font-size="12" fill="#4A5560">tonight's alerts, Run now,</text>
+<text x="858" y="303" font-size="12" fill="#4A5560">run status</text>
+</g>
+<g><rect x="1140" y="120" width="230" height="84" rx="10" fill="#fff" stroke="#C925D1" stroke-width="2"/><rect x="1140" y="120" width="8" height="84" rx="3" fill="#C925D1"/>
+<text x="1158" y="146" font-size="15" font-weight="700" fill="#1B1F24">Amazon DynamoDB</text>
+<text x="1158" y="166" font-size="12" fill="#4A5560">Farms, Alerts and</text>
+<text x="1158" y="183" font-size="12" fill="#4A5560">WhatsAppUsers tables</text>
+</g>
+<g><rect x="1140" y="240" width="230" height="84" rx="10" fill="#fff" stroke="#7AA116" stroke-width="2"/><rect x="1140" y="240" width="8" height="84" rx="3" fill="#7AA116"/>
+<text x="1158" y="266" font-size="15" font-weight="700" fill="#1B1F24">Amazon S3</text>
+<text x="1158" y="286" font-size="12" fill="#4A5560">voice notes, presigned</text>
+<text x="1158" y="303" font-size="12" fill="#4A5560">links, deleted after 30 days</text>
+</g>
+<g><rect x="30" y="420" width="190" height="100" rx="10" fill="#fff" stroke="#232F3E" stroke-width="2"/><rect x="30" y="420" width="8" height="100" rx="3" fill="#232F3E"/>
+<text x="48" y="446" font-size="15" font-weight="700" fill="#1B1F24">Farmer</text>
+<text x="48" y="466" font-size="12" fill="#4A5560">on WhatsApp</text>
+</g>
+<g><rect x="270" y="400" width="210" height="140" rx="10" fill="#fff" stroke="#5A6B7B" stroke-width="2"/><rect x="270" y="400" width="8" height="140" rx="3" fill="#5A6B7B"/>
+<text x="288" y="426" font-size="15" font-weight="700" fill="#1B1F24">Twilio WhatsApp</text>
+<text x="288" y="446" font-size="12" fill="#4A5560">Sandbox (demo)</text>
+<text x="288" y="463" font-size="12" fill="#4A5560">Meta Cloud API code</text>
+<text x="288" y="480" font-size="12" fill="#4A5560">kept as an option</text>
+</g>
+<g><rect x="545" y="400" width="245" height="140" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="545" y="400" width="8" height="140" rx="3" fill="#ED7100"/>
+<text x="563" y="426" font-size="15" font-weight="700" fill="#1B1F24">Lambda: webhook</text>
+<text x="563" y="446" font-size="12" fill="#4A5560">POST /whatsapp, signature</text>
+<text x="563" y="463" font-size="12" fill="#4A5560">checked; 10 languages; crop</text>
+<text x="563" y="480" font-size="12" fill="#4A5560">groups, then crop photos;</text>
+<text x="563" y="497" font-size="12" fill="#4A5560">asks by voice too; saves</text>
+<text x="563" y="514" font-size="12" fill="#4A5560">the farm in DynamoDB</text>
+</g>
+<g><rect x="870" y="400" width="190" height="140" rx="10" fill="#fff" stroke="#01A88D" stroke-width="2"/><rect x="870" y="400" width="8" height="140" rx="3" fill="#01A88D"/>
+<text x="888" y="426" font-size="15" font-weight="700" fill="#1B1F24">Amazon Transcribe</text>
+<text x="888" y="446" font-size="12" fill="#4A5560">Hindi voice note</text>
+<text x="888" y="463" font-size="12" fill="#4A5560">(hi-IN) with the</text>
+<text x="888" y="480" font-size="12" fill="#4A5560">crop name</text>
+</g>
+<g><rect x="1155" y="400" width="210" height="140" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="1155" y="400" width="8" height="140" rx="3" fill="#ED7100"/>
+<text x="1173" y="426" font-size="15" font-weight="700" fill="#1B1F24">Lambda: voice note</text>
+<text x="1173" y="446" font-size="12" fill="#4A5560">finishes sign-up, then</text>
+<text x="1173" y="463" font-size="12" fill="#4A5560">deletes the recording</text>
+</g>
+<g><rect x="1395" y="400" width="150" height="140" rx="10" fill="#fff" stroke="#E7157B" stroke-width="2"/><rect x="1395" y="400" width="8" height="140" rx="3" fill="#E7157B"/>
+<text x="1413" y="426" font-size="15" font-weight="700" fill="#1B1F24">SSM</text>
+<text x="1413" y="446" font-size="12" fill="#4A5560">Parameter Store:</text>
+<text x="1413" y="463" font-size="12" fill="#4A5560">Twilio and</text>
+<text x="1413" y="480" font-size="12" fill="#4A5560">Sarvam keys</text>
+</g>
+<rect x="240" y="620" width="1300" height="420" rx="14" fill="#FDF1F7" stroke="#E7157B" stroke-width="2" stroke-dasharray="8 6"/>
+<g><rect x="30" y="760" width="190" height="100" rx="10" fill="#fff" stroke="#E7157B" stroke-width="2"/><rect x="30" y="760" width="8" height="100" rx="3" fill="#E7157B"/>
+<text x="48" y="786" font-size="15" font-weight="700" fill="#1B1F24">EventBridge</text>
+<text x="48" y="806" font-size="12" fill="#4A5560">Scheduler,</text>
+<text x="48" y="823" font-size="12" fill="#4A5560">6 PM IST daily</text>
+<text x="48" y="840" font-size="12" fill="#4A5560">cron(0 18 * * ? *)</text>
+</g>
+<g><rect x="262" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="262" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="280" y="746" font-size="15" font-weight="700" fill="#1B1F24">LoadFarms</text>
+<text x="280" y="766" font-size="12" fill="#4A5560">read Farms</text>
+</g>
+<g><rect x="475" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="475" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="493" y="746" font-size="15" font-weight="700" fill="#1B1F24">Forecast</text>
+<text x="493" y="766" font-size="12" fill="#4A5560">tonight's minimum,</text>
+<text x="493" y="783" font-size="12" fill="#4A5560">sets the level</text>
+</g>
+<g><rect x="688" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="688" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="706" y="746" font-size="15" font-weight="700" fill="#1B1F24">Advice</text>
+<text x="706" y="766" font-size="12" fill="#4A5560">3 lines: crop advisory</text>
+<text x="706" y="783" font-size="12" fill="#4A5560">or Bedrock or fixed</text>
+</g>
+<g><rect x="901" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="901" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="919" y="746" font-size="15" font-weight="700" fill="#1B1F24">Voice</text>
+<text x="919" y="766" font-size="12" fill="#4A5560">Hindi MP3 to S3</text>
+<text x="919" y="783" font-size="12" fill="#4A5560">(frost nights)</text>
+</g>
+<g><rect x="1114" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="1114" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="1132" y="746" font-size="15" font-weight="700" fill="#1B1F24">NotifyWhatsApp</text>
+<text x="1132" y="766" font-size="12" fill="#4A5560">alert or safe-night</text>
+<text x="1132" y="783" font-size="12" fill="#4A5560">note, farmer's language</text>
+</g>
+<g><rect x="1327" y="720" width="190" height="90" rx="10" fill="#fff" stroke="#ED7100" stroke-width="2"/><rect x="1327" y="720" width="8" height="90" rx="3" fill="#ED7100"/>
+<text x="1345" y="746" font-size="15" font-weight="700" fill="#1B1F24">SaveAlert</text>
+<text x="1345" y="766" font-size="12" fill="#4A5560">write Alerts,</text>
+<text x="1345" y="783" font-size="12" fill="#4A5560">update Farms</text>
+</g>
+<g><rect x="475" y="880" width="190" height="90" rx="10" fill="#fff" stroke="#5A6B7B" stroke-width="2"/><rect x="475" y="880" width="8" height="90" rx="3" fill="#5A6B7B"/>
+<text x="493" y="906" font-size="15" font-weight="700" fill="#1B1F24">Open-Meteo</text>
+<text x="493" y="926" font-size="12" fill="#4A5560">hourly forecast</text>
+<text x="493" y="943" font-size="12" fill="#4A5560">(CC BY 4.0)</text>
+</g>
+<g><rect x="688" y="880" width="190" height="140" rx="10" fill="#fff" stroke="#01A88D" stroke-width="2"/><rect x="688" y="880" width="8" height="140" rx="3" fill="#01A88D"/>
+<text x="706" y="906" font-size="15" font-weight="700" fill="#1B1F24">Amazon Bedrock</text>
+<text x="706" y="926" font-size="12" fill="#4A5560">Nova Lite, only for</text>
+<text x="706" y="943" font-size="12" fill="#4A5560">crops outside the 23;</text>
+<text x="706" y="960" font-size="12" fill="#4A5560">the 23 use ICAR and</text>
+<text x="706" y="977" font-size="12" fill="#4A5560">IMD advisory lines</text>
+</g>
+<g><rect x="901" y="880" width="190" height="90" rx="10" fill="#fff" stroke="#01A88D" stroke-width="2"/><rect x="901" y="880" width="8" height="90" rx="3" fill="#01A88D"/>
+<text x="919" y="906" font-size="15" font-weight="700" fill="#1B1F24">Amazon Polly</text>
+<text x="919" y="926" font-size="12" fill="#4A5560">neural voice Kajal</text>
+<text x="919" y="943" font-size="12" fill="#4A5560">hi-IN, en-IN</text>
+</g>
+<g><rect x="1114" y="880" width="190" height="120" rx="10" fill="#fff" stroke="#5A6B7B" stroke-width="2"/><rect x="1114" y="880" width="8" height="120" rx="3" fill="#5A6B7B"/>
+<text x="1132" y="906" font-size="15" font-weight="700" fill="#1B1F24">Sarvam AI</text>
+<text x="1132" y="926" font-size="12" fill="#4A5560">Bulbul voice for 8</text>
+<text x="1132" y="943" font-size="12" fill="#4A5560">languages; Hindi</text>
+<text x="1132" y="960" font-size="12" fill="#4A5560">Polly if it fails</text>
+</g>
+<polyline points="220,190 268,165" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="196" y="158" font-size="12" font-style="italic" fill="#37474F">opens app</text>
+<polyline points="380,204 380,238" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="390" y="226" font-size="12" font-style="italic" fill="#37474F">map tiles</text>
+<polyline points="490,170 558,200" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="505" y="172" font-size="12" font-style="italic" fill="#37474F">JSON</text>
+<polyline points="780,200 838,165" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="780,225 838,280" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1070,162 1138,162" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1070,262 1138,190" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1070,290 1138,285" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="220,455 268,455" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="268,485 222,485" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="480,470 543,470" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="488" y="462" font-size="12" font-style="italic" fill="#37474F">chats</text>
+<polyline points="790,470 868,470" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="796" y="462" font-size="12" font-style="italic" fill="#37474F">recording</text>
+<polyline points="1060,470 1153,470" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="1066" y="462" font-size="12" font-style="italic" fill="#37474F">EventBridge</text>
+<polyline points="452,765 473,765" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="665,765 686,765" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="878,765 899,765" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1091,765 1112,765" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1304,765 1325,765" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="220,800 260,775" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="176" y="750" font-size="12" font-style="italic" fill="#37474F">starts</text>
+<polyline points="570,810 570,878" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="783,810 783,878" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="996,810 996,878" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1209,810 1209,878" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<polyline points="1249,720 1249,590 375,590 375,542" stroke="#37474F" stroke-width="1.8" fill="none" marker-end="url(#m)"/>
+<text x="390" y="582" font-size="12" font-style="italic" fill="#37474F">sends through Twilio, within 24 h of the farmer's last message</text>
+<polyline points="1000,324 1000,362 1380,362 1380,618" stroke="#37474F" stroke-width="1.8" fill="none" stroke-dasharray="6 5" marker-end="url(#m)"/>
+<text x="1110" y="354" font-size="12" font-style="italic" fill="#37474F">Run now starts it</text>
+<text x="30" y="32" font-size="18" font-weight="700" fill="#1B1F24">Himrakshak on AWS · Mumbai (ap-south-1)</text>
+<text x="48" y="63" font-size="12" fill="#4A5560">Front-end</text>
+<text x="180" y="63" font-size="12" fill="#4A5560">Networking</text>
+<text x="320" y="63" font-size="12" fill="#4A5560">Compute</text>
+<text x="436" y="63" font-size="12" fill="#4A5560">Database</text>
+<text x="560" y="63" font-size="12" fill="#4A5560">Storage</text>
+<text x="676" y="63" font-size="12" fill="#4A5560">App integration</text>
+<text x="856" y="63" font-size="12" fill="#4A5560">AI / ML</text>
+<text x="972" y="63" font-size="12" fill="#4A5560">Outside AWS</text>
+<text x="30" y="104" font-size="12" font-weight="700" fill="#37474F">MAP APP</text>
+<text x="30" y="386" font-size="12" font-weight="700" fill="#37474F">WHATSAPP SIGN-UP</text>
+<text x="262" y="652" font-size="15" font-weight="700" fill="#1B1F24">AWS Step Functions (Standard workflow): nightly alerts</text>
+<text x="262" y="674" font-size="12" fill="#4A5560">Map over farms, 5 at a time; one bad farm never fails the run; the WhatsApp step never retries, so nobody gets a message twice</text>
 </svg>

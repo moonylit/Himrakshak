@@ -54,6 +54,7 @@ a { color: var(--brand); text-underline-offset: 2px; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { width: 40px; height: 40px; border-radius: 10px; flex: none; }
 .hero h1 { font-size: 1.3rem; font-weight: 700; line-height: 1.25; }
 .brand-en { font-weight: 400; color: #C9D3E6; margin-left: 2px; }
 .tagline { font-size: 0.8rem; color: #C9D3E6; }
