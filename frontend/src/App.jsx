@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getFarms, USE_MOCK } from './api.js'
 import FarmMap from './components/FarmMap.jsx'
 import FarmList from './components/FarmList.jsx'
 import FarmForm from './components/FarmForm.jsx'
-import { levelColour, levelLabel } from './farmRules.js'
+import TonightSummary from './components/TonightSummary.jsx'
+import { formatTemp, hasTemp, levelColour, levelLabel } from './farmRules.js'
 import { fetchTonightLows } from './liveForecast.js'
 
 // AlertCard and RunNowButton are P1's (Rohan's) components. They are picked up
@@ -16,12 +17,14 @@ const RunNowButton = p1['./components/RunNowButton.jsx']?.default
 function AlertPlaceholder({ farm }) {
   return (
     <section className="card" aria-label="Frost alert">
-      <h2>{farm ? [farm.name, farm.village].filter(Boolean).join(' · ') : 'अलर्ट / Alert'}</h2>
+      <header className="card-head">
+        <h2>{farm ? [farm.name, farm.village].filter(Boolean).join(' · ') : 'अलर्ट / Alert'}</h2>
+      </header>
       {farm ? (
         <p>
           <span className="dot" style={{ background: levelColour(farm.lastLevel) }} aria-hidden="true" />{' '}
           {levelLabel(farm.lastLevel)}
-          {farm.lastMinTempC !== null && farm.lastMinTempC !== undefined && ` · ${farm.lastMinTempC}°C`}
+          {hasTemp(farm.lastMinTempC) && ` · ${formatTemp(farm.lastMinTempC)}°C`}
         </p>
       ) : (
         <p className="muted">खेत चुनें / Select a farm to see its alert.</p>
@@ -68,6 +71,18 @@ export default function App() {
   const selectedFarm = farms.find((f) => f.farmId === selectedId) || null
   const refresh = () => setRefreshKey((k) => k + 1)
 
+  // On a phone the alert card sits below the map and the list, so picking a
+  // farm scrolls to it. Side by side (900 px and up) it's already in view.
+  const alertRef = useRef(null)
+  const selectFarm = useCallback((farmId) => {
+    setSelectedId(farmId)
+    if (!window.matchMedia?.('(max-width: 899px)').matches) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => {
+      alertRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+    })
+  }, [])
+
   const onCreated = (farmId) => {
     setSelectedId(farmId)
     refresh()
@@ -75,17 +90,24 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden="true">❄</span>
-          <div>
-            <h1 lang="hi">हिमरक्षक <span>Himrakshak</span></h1>
-            <p className="tagline">पाले की चेतावनी, हिंदी में आवाज़ के साथ · Frost alerts in Hindi voice</p>
+      <header className="hero">
+        <div className="hero-inner">
+          <div className="topbar">
+            <div className="brand">
+              <div>
+                <h1><span lang="hi">हिमरक्षक</span> <span className="brand-en">Himrakshak</span></h1>
+                <p className="tagline">
+                  <span lang="hi">पाले की चेतावनी, हिंदी में आवाज़ के साथ</span>
+                  <span className="tagline-en"> / Frost alerts in Hindi voice, every evening at 6 PM</span>
+                </p>
+              </div>
+            </div>
+            <div className="topbar-actions">
+              {USE_MOCK && <span className="badge" title="VITE_API_URL is not set">Demo data</span>}
+              {RunNowButton && <RunNowButton onComplete={refresh} />}
+            </div>
           </div>
-        </div>
-        <div className="topbar-actions">
-          {USE_MOCK && <span className="badge" title="VITE_API_URL is not set">Demo data</span>}
-          {RunNowButton && <RunNowButton onComplete={refresh} />}
+          <TonightSummary farms={farms} loading={loading} onSelect={selectFarm} />
         </div>
       </header>
 
@@ -94,7 +116,7 @@ export default function App() {
           <FarmMap
             farms={farms}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectFarm}
             draftPoint={draftPoint}
             onMapClick={setDraftPoint}
           />
@@ -106,12 +128,14 @@ export default function App() {
             error={error}
             onRetry={loadFarms}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectFarm}
             liveLows={liveLows}
           />
-          {AlertCard
-            ? <AlertCard farm={selectedFarm} refreshKey={refreshKey} />
-            : <AlertPlaceholder farm={selectedFarm} />}
+          <div ref={alertRef} className="alert-anchor">
+            {AlertCard
+              ? <AlertCard farm={selectedFarm} refreshKey={refreshKey} />
+              : <AlertPlaceholder farm={selectedFarm} />}
+          </div>
           <FarmForm draftPoint={draftPoint} onDraftChange={setDraftPoint} onCreated={onCreated} />
         </div>
       </main>
@@ -120,6 +144,7 @@ export default function App() {
         <p>
           Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0)
           {' · '}Built on AWS: Lambda, Step Functions, Bedrock, Polly, DynamoDB, S3, Amazon Location, Amplify
+          {' · '}<a href="/privacy.html">Privacy</a>
         </p>
       </footer>
     </div>

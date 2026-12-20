@@ -1,6 +1,7 @@
 import { getAlerts } from '../api.js'
 import { narration } from '../narration.js'
 import { markError, markLoading, playUrl, speak, stop, usePlayer } from '../player.js'
+import Icon from './Icons.jsx'
 
 /**
  * Big "सुनें / Listen" button for one farm's latest alert.
@@ -34,21 +35,23 @@ export default function ListenButton({ farm }) {
     }
   }
 
-  let label = '▶ सुनें'
-  if (mine && player.status === 'loading') label = '… सुनें'
-  if (mine && player.status === 'playing') label = '■ रोकें'
-  if (mine && player.status === 'novoice') label = '✕ बंद करें'
-  if (mine && player.status === 'error') label = '⚠ फिर सुनें'
+  let icon = <Icon name="play" size={16} />
+  let label = 'सुनें'
+  if (mine && player.status === 'loading') icon = <span className="spinner small" aria-hidden="true" />
+  if (mine && player.status === 'playing') { icon = <Icon name="stop" size={16} />; label = 'रोकें' }
+  if (mine && player.status === 'novoice') { icon = <Icon name="close" size={16} />; label = 'बंद करें' }
+  if (mine && player.status === 'error') { icon = <Icon name="alert" size={16} />; label = 'फिर सुनें' }
 
   return (
     <button
       type="button"
-      className={`btn listen${busy ? ' active' : ''}`}
+      className={`btn listen${busy ? ' active' : ''}${mine && player.status === 'playing' ? ' playing' : ''}`}
       onClick={onClick}
       aria-label={busy ? `Stop or close the alert for ${farm.name}` : `Listen to the alert for ${farm.name} / सुनें`}
       aria-pressed={busy}
     >
-      {label}
+      {icon}
+      <span lang="hi">{label}</span>
     </button>
   )
 }
