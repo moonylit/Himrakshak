@@ -47,7 +47,7 @@ The demo runs on **Twilio's WhatsApp Sandbox**:
 1. On WhatsApp, send **`join too-bottom`** to **+1 415 523 8886**.
 2. Then send **hi** and follow the voice notes: send your language's number, share your farm's location (📎 → Location), then send your crop's number.
 
-Only phones that sent the join message can use the sandbox, and a join lasts 72 hours, after which you send it again. Like any WhatsApp business number, we can reply freely only within 24 hours of your last message, so you get the 6 PM frost alert if you wrote to us in the 24 hours before it.
+Only phones that sent the join message can use the sandbox, and a join lasts 72 hours, after which you send it again. Like any WhatsApp business number, we can reply freely only within 24 hours of your last message, so you get the 6 PM frost alert if you wrote to us in the 24 hours before it. On a safe night you get a short note instead, in your language, saying there is no frost risk tonight and giving the forecast low, with a voice message.
 
 **Why a sandbox:** Meta lets a WhatsApp Business account send messages only once the business behind it is verified, and two students have no registered business to verify. The code for Meta's own WhatsApp Cloud API is still here (`WhatsAppProvider=meta`), with its buttons, lists and one-tap location button. Going live would need a partner such as a Krishi Vigyan Kendra or an NGO to verify with Meta.
 

@@ -1,4 +1,5 @@
-"""Step (between Voice and SaveAlert): send red and amber alerts on WhatsApp.
+"""Step (between Voice and SaveAlert): send red and amber alerts on WhatsApp,
+and a short "no frost tonight" note on safe nights.
 
 Only farms that signed up on WhatsApp have a waId on their Farms item. The
 phone number is looked up here, so it never appears in Step Functions history.
@@ -16,7 +17,8 @@ logger.setLevel(logging.INFO)
 
 
 def notify(farm):
-    if farm.get("level") not in ("risk", "severe"):
+    level = farm.get("level")
+    if level not in ("risk", "severe", "safe"):
         return "skipped"
     item = farms_table().get_item(Key={"farmId": farm["farmId"]},
                                   ProjectionExpression="waId").get("Item") or {}
@@ -28,7 +30,10 @@ def notify(farm):
     user = users.get(wa_id) or {}
     if user.get("optedOut"):
         return "opted_out"
-    status = deliver.send_alert(wa_id, farm, farm.get("audioKey"), user)
+    if level == "safe":
+        status = deliver.send_safe(wa_id, farm, user)
+    else:
+        status = deliver.send_alert(wa_id, farm, farm.get("audioKey"), user)
     users.update(wa_id, lastAlertDate=farm.get("date", ""), lastAlertStatus=status)
     return status
 

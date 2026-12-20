@@ -581,14 +581,48 @@ def test_notify_uses_the_approved_template_outside_the_window_when_set(aws, wa, 
     assert wa.sent[-1] == ("template", PHONE, "frost_alert", "hi", ["Ramesh", "कुल्लू", "-1.5"])
 
 
-def test_notify_skips_safe_nights_web_farms_and_opted_out_farmers(aws, wa, monkeypatch):
+def test_notify_skips_web_farms_and_opted_out_farmers(aws, wa, monkeypatch):
     farm_id = _registered_farm_id(wa)
     monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
-    assert notify_whatsapp.handler(_alert_farm(farm_id, level="safe"))["whatsapp"] == "skipped"
     aws[0].Table("Farms").put_item(Item={"farmId": "web-farm", "name": "Web", "crop": "potato"})
     assert notify_whatsapp.handler(_alert_farm("web-farm"))["whatsapp"] == "skipped"
     flow.handle(text_msg("stop", "m9"), now=NOW)
     assert notify_whatsapp.handler(_alert_farm(farm_id))["whatsapp"] == "opted_out"
+
+
+def _safe_farm(farm_id):
+    return {**_alert_farm(farm_id, level="safe"), "minTempC": 9.7,
+            "textHi": ["आज रात पाले का खतरा नहीं है।"], "audioKey": None}
+
+
+def test_notify_tells_the_farmer_a_safe_night_is_safe_with_text_and_voice(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    out = notify_whatsapp.handler(_safe_farm(farm_id))
+    assert out["whatsapp"] == "sent" and out["level"] == "safe"
+    kind, _, text = wa.sent[-2]
+    assert kind == "text" and text.startswith("✅ आज रात पाले का खतरा नहीं है।")
+    assert "9.7" in text and "Ramesh" in text and "⚠️" not in text
+    assert wa.sent[-1][0] == "audio" and wa.sent[-1][3] is True  # Kajal's voice note
+    assert "9.7" in wa.polly.calls[-1]["Text"] and "खतरा नहीं" in wa.polly.calls[-1]["Text"]
+    assert users.get(PHONE)["lastAlertStatus"] == "sent"
+
+
+def test_safe_night_note_goes_as_text_only_when_no_voice_can_be_made(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 3600)
+    monkeypatch.setattr(deliver, "_polly", FakePolly(fail=True))
+    assert notify_whatsapp.handler(_safe_farm(farm_id))["whatsapp"] == "sent_text_only"
+    assert wa.sent[-1][0] == "text"
+
+
+def test_safe_night_note_is_not_sent_outside_the_window_even_with_a_template(aws, wa, monkeypatch):
+    farm_id = _registered_farm_id(wa)
+    before = len(wa.sent)
+    monkeypatch.setenv("WHATSAPP_ALERT_TEMPLATE", "frost_alert")
+    monkeypatch.setattr(users.time, "time", lambda: NOW + 30 * 3600)
+    assert notify_whatsapp.handler(_safe_farm(farm_id))["whatsapp"] == "outside_window"
+    assert len(wa.sent) == before
 
 
 def test_notify_never_fails_the_pipeline(aws, wa, monkeypatch):

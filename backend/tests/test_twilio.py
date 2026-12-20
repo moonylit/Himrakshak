@@ -437,6 +437,15 @@ def test_alert_in_a_regional_language_uses_sarvam_mp3(tw, monkeypatch):
     assert tw.s3.get_object(Bucket=BUCKET, Key=key)["ContentType"] == "audio/mpeg"
 
 
+def test_safe_night_note_goes_as_text_then_a_voice_note_through_twilio(tw, monkeypatch):
+    farm_id = _registered(tw, monkeypatch)
+    farm = {**_alert_farm(farm_id, level="safe"), "minTempC": 9.7, "audioKey": None}
+    assert notify_whatsapp.handler(farm)["whatsapp"] == "sent"
+    note, voice = tw.sent
+    assert note["Body"].startswith("✅ आज रात पाले का खतरा नहीं है।") and "9.7" in note["Body"]
+    assert "MediaUrl" in voice and "Body" not in voice
+
+
 def test_alert_outside_the_24_hour_window_is_not_sent(tw, monkeypatch):
     farm_id = _registered(tw, monkeypatch)
     monkeypatch.setattr(users.time, "time", lambda: NOW + 2 * 86400)
