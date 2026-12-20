@@ -98,8 +98,8 @@ export default function App() {
               <div>
                 <h1><span lang="hi">हिमरक्षक</span> <span className="brand-en">Himrakshak</span></h1>
                 <p className="tagline">
-                  <span lang="hi">पाले की चेतावनी, हिंदी में आवाज़ के साथ</span>
-                  <span className="tagline-en"> / Frost alerts in Hindi voice, every evening at 6 PM</span>
+                  <span lang="hi">पाले, बारिश और कोहरे की चेतावनी, आवाज़ के साथ</span>
+                  <span className="tagline-en"> / Frost, rain and fog alerts by voice, at 6 AM and 6 PM</span>
                 </p>
               </div>
             </div>

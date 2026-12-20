@@ -72,10 +72,10 @@ def test_buttons_rows_and_card_titles_fit_whatsapps_limits(lang):
         assert 0 < len(title) <= 20 and text
 
 
-def test_hindi_file_matches_what_farmers_saw_before():
+def test_hindi_sign_up_text_names_both_daily_checks():
     assert texts.registered("आलू", "Moga") == (
         "धन्यवाद! आपका खेत जुड़ गया: फ़सल आलू, गाँव Moga।\n"
-        "हर शाम 6 बजे हम आज रात का मौसम देखेंगे। पाले का खतरा हुआ तो आपको आवाज़ में सलाह भेजेंगे।\n"
+        "हर सुबह और शाम 6 बजे हम मौसम देखेंगे। पाले का खतरा हुआ तो आपको आवाज़ में सलाह भेजेंगे।\n"
         "फ़सल बदलनी हो तो नई वॉइस नोट भेजें। अलर्ट बंद करने के लिए STOP लिखें।")
     for crop, name in crops.CROP_HI.items():
         assert i18n.crop_name("hi", crop) == name

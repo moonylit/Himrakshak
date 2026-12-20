@@ -159,3 +159,9 @@ def test_safe_text_without_rain_or_fog_is_unchanged():
     farm = {"name": "Ramesh", "village": "", "minTempC": 2.04}
     assert deliver.safe_text(farm, "hi") == deliver.safe_text({**farm, "rain": False, "fog": False}, "hi")
     assert "\n\n" not in deliver.safe_text(farm, "hi")
+
+
+def test_sign_up_texts_mention_the_morning_check_too():
+    for key in ("registered", "status", "restarted", "spoken_registered"):
+        assert "morning" in i18n.t("en", key, crop="x", place="")
+        assert "सुबह" in i18n.t("hi", key, crop="x", place="")
