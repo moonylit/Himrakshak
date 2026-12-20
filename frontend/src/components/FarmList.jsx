@@ -1,5 +1,15 @@
-import { levelColour, levelLabel, sortByLevel } from '../farmRules.js'
+import { cropName, formatTemp, hasTemp, levelColour, levelInk, levelLabel, sortByLevel } from '../farmRules.js'
 import ListenButton, { ListenText } from './ListenButton.jsx'
+
+/** "भारी पाला / Severe frost": the English half hides on narrow phones. */
+function LevelTag({ level }) {
+  const [hi, en] = levelLabel(level).split(' / ')
+  return (
+    <span className="level-tag" style={{ color: levelInk(level) }}>
+      <span lang="hi">{hi}</span>{en && <span className="level-tag-en"> / {en}</span>}
+    </span>
+  )
+}
 
 /**
  * Farms sorted by level, severe first.
@@ -22,7 +32,7 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
       </div>
     )
   } else if (!farms.length) {
-    body = <p className="muted">अभी कोई खेत नहीं / No farms yet. Add one below.</p>
+    body = <p className="muted empty"><span lang="hi">अभी कोई खेत नहीं</span> / No farms yet. Tap the map, then add one below.</p>
   } else {
     body = (
       <ul className="farm-list">
@@ -31,24 +41,26 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
             <button
               type="button"
               className={`farm-row${farm.farmId === selectedId ? ' selected' : ''}`}
+              style={{ '--level': levelColour(farm.lastLevel) }}
               aria-pressed={farm.farmId === selectedId}
               onClick={() => onSelect(farm.farmId)}
             >
-              <span className="dot" style={{ background: levelColour(farm.lastLevel) }} aria-hidden="true" />
               <span className="farm-main">
                 <strong>{farm.name}</strong>
-                <span className="muted">{[farm.village, farm.crop].filter(Boolean).join(' · ')}</span>
+                <span className="muted">{[farm.village, cropName(farm.crop)].filter(Boolean).join(' · ')}</span>
                 {liveLows[farm.farmId] && (
                   <span className="live" title="Live forecast from Open-Meteo for 6 PM to 8 AM">
-                    आज रात <b style={{ color: levelColour(liveLows[farm.farmId].level) }}>{liveLows[farm.farmId].minTempC}°C</b> · लाइव
+                    आज रात{' '}
+                    <b style={{ color: levelInk(liveLows[farm.farmId].level) }}>{formatTemp(liveLows[farm.farmId].minTempC)}°C</b>
+                    {' '}· लाइव
                   </span>
                 )}
               </span>
               <span className="farm-level">
-                {farm.lastMinTempC !== null && farm.lastMinTempC !== undefined && (
-                  <strong style={{ color: levelColour(farm.lastLevel) }}>{farm.lastMinTempC}°C</strong>
+                {hasTemp(farm.lastMinTempC) && (
+                  <strong className="farm-temp" style={{ color: levelInk(farm.lastLevel) }}>{formatTemp(farm.lastMinTempC)}°</strong>
                 )}
-                <span className="muted small">{levelLabel(farm.lastLevel)}</span>
+                <LevelTag level={farm.lastLevel} />
               </span>
             </button>
             {farm.lastLevel && <ListenButton farm={farm} />}
@@ -61,7 +73,10 @@ export default function FarmList({ farms, loading, error, onRetry, selectedId, o
 
   return (
     <section className="card" aria-labelledby="farm-list-title">
-      <h2 id="farm-list-title">खेत / Farms {farms.length > 0 && <span className="count">{farms.length}</span>}</h2>
+      <header className="card-head">
+        <h2 id="farm-list-title"><span lang="hi">खेत</span> / Farms</h2>
+        {farms.length > 0 && <span className="count">{farms.length}</span>}
+      </header>
       {body}
     </section>
   )

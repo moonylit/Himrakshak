@@ -81,17 +81,22 @@ export default function FarmMap({ farms, selectedId, onSelect, draftPoint, onMap
         type: 'circle',
         source: 'farms',
         filter: ['==', ['get', 'selected'], true],
-        paint: { 'circle-radius': 16, 'circle-color': ['get', 'colour'], 'circle-opacity': 0.25 },
+        paint: {
+          'circle-radius': 17,
+          'circle-color': 'rgba(0, 0, 0, 0)',
+          'circle-stroke-color': '#0B1533',
+          'circle-stroke-width': 2.5,
+        },
       })
       map.addLayer({
         id: 'farm-pins',
         type: 'circle',
         source: 'farms',
         paint: {
-          'circle-radius': ['case', ['==', ['get', 'selected'], true], 10, 8],
+          'circle-radius': ['case', ['==', ['get', 'selected'], true], 11, 9],
           'circle-color': ['get', 'colour'],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 2,
+          'circle-stroke-width': 3,
         },
       })
       map.addLayer({
@@ -101,7 +106,7 @@ export default function FarmMap({ farms, selectedId, onSelect, draftPoint, onMap
         paint: {
           'circle-radius': 9,
           'circle-color': '#ffffff',
-          'circle-stroke-color': '#0D47A1',
+          'circle-stroke-color': '#0B1533',
           'circle-stroke-width': 3,
         },
       })
@@ -158,9 +163,12 @@ export default function FarmMap({ farms, selectedId, onSelect, draftPoint, onMap
           <p className="muted">{mapError}</p>
         </div>
       )}
-      {!USING_AMAZON_MAP && (
-        <p className="map-note">Preview map. Set VITE_LOCATION_KEY to use Amazon Location.</p>
-      )}
+      <div className="map-chips">
+        <p className="map-hint"><span lang="hi">नक्शे पर टैप करके खेत जोड़ें</span><span className="en"> / Tap the map to add a farm</span></p>
+        {!USING_AMAZON_MAP && (
+          <p className="map-note">Preview map. Set VITE_LOCATION_KEY to use Amazon Location.</p>
+        )}
+      </div>
       <ul className="legend" aria-label="Pin colours">
         <li><span className="dot" style={{ background: LEVEL_COLOURS.severe }} />भारी पाला / Severe</li>
         <li><span className="dot" style={{ background: LEVEL_COLOURS.risk }} />खतरा / Risk</li>

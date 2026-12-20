@@ -32,6 +32,30 @@ export function levelForTemp(minTempC) {
 export const levelColour = (level) => LEVEL_COLOURS[level] || NO_DATA_COLOUR
 export const levelLabel = (level) => LEVEL_LABELS[level] || 'अभी जाँच नहीं / Not checked yet'
 
+// Darker shades of the pin colours for text, so amber and grey stay readable on white.
+const LEVEL_INKS = { severe: '#C62828', risk: '#9A6400', safe: '#2E7D32' }
+export const levelInk = (level) => LEVEL_INKS[level] || '#5B6575'
+
+/** "potato" -> "Potato"; crops typed under "other" are shown as typed. */
+export const cropName = (crop) => {
+  const found = CROPS.find((c) => c.value === (crop || '').toLowerCase())
+  const text = found ? found.label.split(' / ')[1] : (crop || '')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** True for a real temperature (0 counts; null, '' and undefined don't). */
+export const hasTemp = (t) => t !== null && t !== undefined && t !== '' && Number.isFinite(Number(t))
+/** -1.2 -> "−1.2" with a true minus sign. */
+export const formatTemp = (t) => String(Number(t)).replace('-', '−')
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "2026-12-17" -> "17 Dec 2026" (no time zone maths, the date is already IST). */
+export function formatDate(isoDate) {
+  const [y, m, d] = String(isoDate || '').split('-').map(Number)
+  if (!y || !m || !d || m > 12) return isoDate || ''
+  return `${d} ${MONTHS[m - 1]} ${y}`
+}
+
 /** Severe first, then risk, safe and not checked; ties by name. */
 export function sortByLevel(farms) {
   const rank = (f) => LEVEL_ORDER[f.lastLevel] ?? 3
