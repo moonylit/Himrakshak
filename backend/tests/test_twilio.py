@@ -623,3 +623,17 @@ def test_a_group_without_its_photo_grid_gets_its_numbered_list_alone(tw, monkeyp
     assert f"*2*  {i18n.crop_name('en', 'potato')}" in body and body.endswith(i18n.t("en", "group_crop_body"))
     text("SM5", "2")
     assert users.get(PHONE)["crop"] == "potato"
+
+
+def test_shared_location_with_a_plus_code_label_saves_just_the_village(tw):
+    text("SM1", "hi")
+    text("SM2", "2")  # English
+    send(form("SM3", "", Latitude="32.2281", Longitude="78.0723",
+              Label="63HC+9XF, Near Kaza Monastery, Kaza, Kaza Khas, Himachal Pradesh 172114",
+              Address="63HC+9XF, Near Kaza Monastery, Kaza, Kaza Khas, Himachal Pradesh 172114"))
+    text("SM3g", "1")
+    text("SM4", "2")
+    user = users.get(PHONE)
+    assert user["village"] == "Kaza"
+    assert aws_farm(tw, user["farmId"])["village"] == "Kaza"
+    assert "63HC" not in tw.sent[-1]["Body"] and "Kaza" in tw.sent[-1]["Body"]

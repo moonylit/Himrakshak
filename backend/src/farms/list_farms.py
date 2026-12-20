@@ -5,6 +5,7 @@ Sorted by name. The last* fields are null until the alert engine has run for tha
 import logging
 
 from common.db import farms_table, to_plain
+from common.place import short_place
 from common.http import error, ok
 
 logger = logging.getLogger()
@@ -17,6 +18,8 @@ LAST_FIELDS = ("lastLevel", "lastMinTempC", "lastAlertDate")
 def to_response_item(item):
     item = to_plain(item)
     farm = {k: item.get(k) for k in FIELDS}
+    if farm["village"]:
+        farm["village"] = short_place(farm["village"])
     for k in LAST_FIELDS:
         farm[k] = item.get(k) if item.get(k) not in ("", None) else None
     return farm

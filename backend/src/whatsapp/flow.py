@@ -28,6 +28,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 from common.db import alerts_table, farms_table, to_plain
+from common.place import short_place
 from farms.validation import LAT_RANGE, LON_RANGE
 from whatsapp import config, crops, deliver, graph, i18n, menus, pictures, spoken, texts, users
 
@@ -206,11 +207,7 @@ def handle(msg, now=None):
 # --- steps ---------------------------------------------------------------------
 
 def _place_hint(location):
-    name = (location.get("name") or "").strip()
-    if name:
-        return name[:60]
-    address = (location.get("address") or "").split(",")[0].strip()
-    return address[:60]
+    return short_place(location.get("name")) or short_place(location.get("address"))
 
 
 def handle_location(user, location):

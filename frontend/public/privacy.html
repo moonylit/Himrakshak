@@ -18,7 +18,7 @@
 <h1>Himrakshak privacy policy</h1>
 <p class="updated">Last updated: 19 December 2026 (Twilio added)</p>
 
-<p>Himrakshak sends frost warnings and advice to farmers in India, on WhatsApp and on the Himrakshak website. It was built by Ayaan and Rohan for the WeMakeDevs × AWS Winter Hacks 2026 hackathon. It is not a commercial service. This page explains what we store, why, who else handles it, and how to stop or delete it.</p>
+<p>Himrakshak sends frost, rain and fog warnings and advice to farmers in India, on WhatsApp and on the Himrakshak website. It was built by Ayaan and Rohan for the WeMakeDevs × AWS Winter Hacks 2026 hackathon. It is not a commercial service. This page explains what we store, why, who else handles it, and how to stop or delete it.</p>
 
 <h2>What we store when you use Himrakshak on WhatsApp</h2>
 <ul>
@@ -27,7 +27,7 @@
   <li><strong>Your crop and village</strong>, from the crop picture you tap, the name you type or the voice note you send.</li>
   <li><strong>The language you choose</strong>, and where you are in the sign-up steps.</li>
   <li><strong>Whether you turned alerts off</strong>, when you last wrote to us, and whether the last alert was sent.</li>
-  <li><strong>Each night's result for your farm</strong>: the lowest temperature forecast, the frost risk level and the advice we sent.</li>
+  <li><strong>Each check's result for your farm</strong>: the lowest temperature forecast, the frost risk level, any rain or fog warning and the advice we sent.</li>
 </ul>
 <p>We do not keep the text of your messages. We only use what we need from them: your location, crop, village and language.</p>
 
@@ -48,11 +48,11 @@
     <ul>
       <li><strong>Amazon Polly</strong> turns Hindi and English messages into speech. Alert messages include your name and village.</li>
       <li><strong>Amazon Transcribe</strong> turns your voice notes into text.</li>
-      <li><strong>Amazon Bedrock</strong> may write advice from the crop name and the frost risk level only. It gets nothing that identifies you.</li>
+      <li><strong>Amazon Bedrock</strong> may write advice for a crop outside our list of 23, from the crop name and the frost risk level only. It gets nothing that identifies you.</li>
     </ul>
   </li>
   <li><strong>Sarvam AI</strong> turns messages in Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Punjabi and Odia into speech. These messages include your name, village and crop.</li>
-  <li><strong>Open-Meteo</strong> receives your farm's location, without your name or number, to get tonight's weather forecast.</li>
+  <li><strong>Open-Meteo</strong> receives your farm's location, without your name or number, to get the weather forecast at 6 AM and 6 PM each day.</li>
 </ul>
 <p>We do not sell your data or use it for advertising.</p>
 

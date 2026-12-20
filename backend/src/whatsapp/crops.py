@@ -9,6 +9,8 @@ Simple word matching on purpose: no model call, so it works even if Bedrock is o
 import re
 import unicodedata
 
+from common.place import short_place
+
 # canonical (stored, English, lowercase) -> words a farmer may use
 CROP_WORDS = {
     "potato": ["आलू", "आलु", "aloo", "alu", "aaloo", "potato", "potatoes"],
@@ -138,5 +140,5 @@ def crop_hi(crop):
 
 def display_village(village):
     """Title-case Latin village names; leave Devanagari alone."""
-    village = (village or "").strip()[:60]
+    village = short_place(village)
     return village.title() if village.isascii() else village

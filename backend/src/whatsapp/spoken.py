@@ -15,6 +15,7 @@ import logging
 import time
 
 from alerts.voice import clean, village_for_speech
+from common.place import short_place
 from whatsapp import config, graph, i18n, tts
 
 logger = logging.getLogger()
@@ -39,7 +40,8 @@ def registered_script(crop_name, village, lang="hi"):
     joiner = " या " if i18n.normalize(lang) == "hi" else ", "
     crop_name = (crop_name or "").replace(" / ", joiner)  # "किन्नू / नींबू" is read as "किन्नू या नींबू"
     place = ""
-    if (village or "").strip():
+    village = short_place(village)
+    if village:
         spoken_village = village_for_speech(village) if i18n.normalize(lang) == "hi" else clean(village)
         place = i18n.t(lang, "spoken_place", village=spoken_village)
     return i18n.t(lang, "spoken_registered", crop=crop_name, place=place)
