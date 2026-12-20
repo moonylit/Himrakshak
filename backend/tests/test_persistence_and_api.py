@@ -59,7 +59,9 @@ ALERT = {"farmId": "a", "date": "2026-12-17", "minTempC": -1.5, "level": "severe
 def test_alert_item_serialisation_uses_decimal():
     item = save_alert.build_alert_item(ALERT, created_at="t")
     assert item["minTempC"] == Decimal("-1.5") and isinstance(item["minTempC"], Decimal)
-    assert set(item) == {"farmId", "date", "minTempC", "level", "textHi", "audioKey", "source", "createdAt"}
+    assert set(item) == {"farmId", "date", "minTempC", "level", "textHi", "audioKey", "source", "createdAt",
+                         "slot", "rainMm", "fog"}
+    assert item["slot"] == "evening" and item["rainMm"] == Decimal("0") and item["fog"] is False
     datetime.fromisoformat(save_alert.build_alert_item(ALERT)["createdAt"])
 
 

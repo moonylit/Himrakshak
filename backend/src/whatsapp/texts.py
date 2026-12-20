@@ -29,8 +29,9 @@ def status(crop_name, village, lang="hi"):
     return t(lang, "status", place=place)
 
 
-def alert_text(name, where, temp_text, lines, lang="hi"):
-    head = t(lang, "alert_head", name=name, where=where, temp=temp_text)
+def alert_text(name, where, temp_text, lines, lang="hi", slot=None):
+    key = "alert_head_day" if slot == "morning" else "alert_head"
+    head = t(lang, key, name=name, where=where, temp=temp_text)
     return "\n".join([head, "", *[f"• {line}" for line in lines]])
 
 

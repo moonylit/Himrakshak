@@ -4,7 +4,9 @@ risk / severe -> for a crop the agromet advisories cover (crop_advice.py), its
                  three fixed lines, source "advisory". For any other crop,
                  Bedrock Nova Lite rewrites the standard lines; on any error
                  or failed validation we use the standard lines.
-safe          -> the single fixed safe line, no Bedrock call.
+safe          -> the single fixed safe line, no Bedrock call ("today or tonight"
+                 on the morning run).
+Rain and fog lines (weather.py) are added after the frost lines, in Hindi.
 
 A Bedrock problem must never crash the pipeline.
 """
@@ -15,8 +17,9 @@ import re
 import boto3
 from botocore.config import Config
 
-from alerts import crop_advice
+from alerts import crop_advice, weather
 from alerts.fallback_lines import get_fallback_lines
+from whatsapp import i18n
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -122,5 +125,8 @@ def generate_advice(crop, level):
 def handler(event, context=None):
     farm = event
     lines, source = generate_advice(farm.get("crop"), farm["level"])
+    if farm["level"] == "safe" and farm.get("slot") == "morning":
+        lines = [i18n.t("hi", "safe_day")]
+    lines = lines + weather.lines(farm, "hi")
     logger.info("advice farmId=%s level=%s source=%s", farm.get("farmId"), farm["level"], source)
     return {**farm, "textHi": lines, "source": source}

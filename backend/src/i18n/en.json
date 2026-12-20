@@ -58,7 +58,12 @@
   "sec_main": "Main crops",
   "ask_group_number": "Got your location. What kind of crop do you grow? Find its group in the picture below and send the group's number.",
   "spoken_ask_group_number": "Got your location. What kind of crop do you grow? Find its group in the picture below and send the group's number.",
-  "group_crop_body": "Send your crop's number. For any other crop, send 0. To see the groups again, send #."
+  "group_crop_body": "Send your crop's number. For any other crop, send 0. To see the groups again, send #.",
+  "alert_head_day": "⚠️ Frost warning\nHello {name}. Today and tonight the temperature {where} may fall to {temp}°C.",
+  "narration_intro_day": "Hello {name}.\nToday and tonight the temperature {where} may fall to {temp} degrees.",
+  "safe_day": "There is no risk of frost today or tonight.",
+  "rain_line": "Rain or snow is likely, about {mm} millimetres. Do not spray or add fertiliser before it, and keep harvested crop covered.",
+  "fog_line": "Thick fog is likely. Check the leaves for disease, and spray only after the fog clears."
  },
  "crops": {
   "potato": "Potato",
