@@ -28,7 +28,7 @@ A few nights of ground frost can undo a whole season. In January 2023 a cold spe
 
 The standard frost advice is cheap: a light irrigation in the evening, covering nurseries and young plants, and smoke at the field edges. It only helps if the farmer knows in time, for their own field, in words they can simply listen to.
 
-**Himrakshak** checks each farm's forecast every evening and, when frost is likely, sends the farmer a short Hindi voice note with what to do tonight.
+**Himrakshak** checks each farm's forecast every morning and evening at 6 and, when frost, heavy rain or snow, or thick fog is likely, sends the farmer a short WhatsApp voice note in their own language with what to do.
 
 ## What you can do in the app
 
@@ -289,8 +289,8 @@ Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`. Errors l
 
 ## Team
 
-- **Ayaan** ([@moonylit](https://github.com/moonylit)): farms, API, app, map, README and diagram
-- **Rohan** ([@rohanmoholkar](https://github.com/rohanmoholkar)): alert engine, Bedrock, Polly, Step Functions, schedule and writeup
+- **Ayaan** ([@moonylit](https://github.com/moonylit)): farms, API, WhatsApp bot, dashboard map, README and diagram
+- **Rohan** ([@rohanmoholkar](https://github.com/rohanmoholkar)): alert engine, Step Functions, morning and evening schedule, Twilio setup and writeup
 
 ## AI tools used
 
